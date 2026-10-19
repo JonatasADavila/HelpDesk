@@ -8,11 +8,10 @@
 <h1>Abrir chamado</h1>
 <p>Descreva o problema que você ou a equipe está enfrentando:</p>
 
-@if (Model.Enviado)
+@if (!string.IsNullOrEmpty(Model.MensagemSucesso))
 {
     <div class="alert alert-success" role="status">
-        Os dados foram recebidos e validados.
-        Este teste ainda não salva o chamado.
+        @Model.MensagemSucesso
     </div>
 }
 

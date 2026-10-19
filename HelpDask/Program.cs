@@ -1,3 +1,6 @@
+using HelpDask.Data;
+using Microsoft.EntityFrameworkCore;
+
 namespace HelpDask
 {
     public class Program
@@ -8,6 +11,11 @@ namespace HelpDask
 
             // Add services to the container.
             builder.Services.AddRazorPages();
+            builder.Services.AddDbContext<HelpDaskContext>(options =>
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("HelpDaskConnection")
+        ?? throw new InvalidOperationException(
+            "A conexão HelpDaskConnection não foi configurada.")));
 
             var app = builder.Build();
 
