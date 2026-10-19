@@ -1,0 +1,49 @@
+﻿@page
+@model HelpDask.Pages.AbrirChamadoModel
+
+@{
+    ViewData["Title"] = "Abrir chamado";
+}
+
+<h1>Abrir chamado</h1>
+<p>Descreva o problema que você ou a equipe está enfrentando:</p>
+
+@if (Model.Enviado)
+{
+    <div class="alert alert-success" role="status">
+        Os dados foram recebidos e validados.
+        Este teste ainda não salva o chamado.
+    </div>
+}
+
+<form method="post">
+    <div asp-validation-summary="All" class="text-danger"></div>
+
+    <div class="mb-3">
+        <label asp-for="Titulo" class="form-label">
+            Título do problema
+        </label>
+
+        <input asp-for="Titulo"
+               type="text"
+               class="form-control"
+               maxlength="100"
+               required />
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Descricao" class="form-label">
+            Descrição
+        </label>
+
+        <textarea asp-for="Descricao"
+                  class="form-control"
+                  rows="5"
+                  maxlength="2000"
+                  required></textarea>
+    </div>
+
+    <button type="submit" class="btn btn-primary">
+        Enviar chamado
+    </button>
+</form>
