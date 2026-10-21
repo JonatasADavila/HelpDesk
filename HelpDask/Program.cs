@@ -11,6 +11,7 @@ namespace HelpDask
 
             // Add services to the container.
             builder.Services.AddRazorPages();
+            builder.Services.AddControllers();
             builder.Services.AddDbContext<HelpDaskContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("HelpDaskConnection")
@@ -36,6 +37,8 @@ namespace HelpDask
             app.MapStaticAssets();
             app.MapRazorPages()
                .WithStaticAssets();
+            
+            app.MapControllers();
 
             app.Run();
         }
