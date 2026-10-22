@@ -28,7 +28,8 @@ namespace HelpDask.Controllers
                 {
                     chamado.Id,
                     chamado.Titulo,
-                    chamado.Descricao
+                    chamado.Descricao,
+                    chamado.Situacao
                 })
                 .ToListAsync();
 
@@ -45,7 +46,8 @@ namespace HelpDask.Controllers
                 {
                     chamado.Id,
                     chamado.Titulo,
-                    chamado.Descricao
+                    chamado.Descricao,
+                    chamado.Situacao
                 })
                 .FirstOrDefaultAsync();
 

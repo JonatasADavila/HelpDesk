@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import { nomeSituacao } from '../utils/situacaoChamado'
 
 const rota = useRoute()
 
@@ -89,6 +90,8 @@ watch(
 
       <h3>Descrição</h3>
       <p class="descricao">{{ chamado.descricao }}</p>
+      <h3>Situação</h3>
+      <p>{{ nomeSituacao(chamado.situacao) }}</p>
     </article>
   </main>
 </template>
