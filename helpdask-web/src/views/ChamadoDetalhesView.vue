@@ -1,0 +1,108 @@
+<script setup>
+import { ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+
+const rota = useRoute()
+
+const chamado = ref(null)
+const carregando = ref(false)
+const erro = ref('')
+const naoEncontrado = ref(false)
+
+async function carregarChamado(id, sinal) {
+  carregando.value = true
+  erro.value = ''
+  naoEncontrado.value = false
+  chamado.value = null
+
+  try {
+    const resposta = await fetch(
+      `/api/chamados/${encodeURIComponent(id)}`,
+      { signal: sinal },
+    )
+
+    if (sinal.aborted) return
+
+    if (resposta.status === 404) {
+      naoEncontrado.value = true
+      return
+    }
+
+    if (!resposta.ok) {
+      throw new Error(`Falha na consulta: HTTP ${resposta.status}`)
+    }
+
+    const dados = await resposta.json()
+
+    if (!sinal.aborted) {
+      chamado.value = dados
+    }
+  } catch (falha) {
+    if (!sinal.aborted) {
+      erro.value = 'Não foi possível carregar o chamado.'
+      console.error('Erro ao consultar chamado:', falha)
+    }
+  } finally {
+    if (!sinal.aborted) {
+      carregando.value = false
+    }
+  }
+}
+
+watch(
+  () => rota.params.id,
+  (id, anterior, aoLimpar) => {
+    const controle = new AbortController()
+
+    aoLimpar(() => controle.abort())
+    carregarChamado(id, controle.signal)
+  },
+  { immediate: true },
+)
+</script>
+
+<template>
+  <main class="pagina">
+    <RouterLink :to="{ name: 'chamados' }">
+      Voltar aos chamados
+    </RouterLink>
+
+    <h1>Detalhes do chamado</h1>
+
+    <p v-if="carregando" role="status">
+      Carregando chamado...
+    </p>
+
+    <p v-else-if="erro" role="alert">
+      {{ erro }}
+    </p>
+
+    <p v-else-if="naoEncontrado">
+      Chamado não encontrado.
+    </p>
+
+    <article v-else-if="chamado">
+      <h2>Chamado nº {{ chamado.id }}</h2>
+
+      <h3>Título</h3>
+      <p>{{ chamado.titulo }}</p>
+
+      <h3>Descrição</h3>
+      <p class="descricao">{{ chamado.descricao }}</p>
+    </article>
+  </main>
+</template>
+
+<style scoped>
+.pagina {
+  max-width: 1000px;
+  margin: 40px auto;
+  padding: 24px;
+  font-family: Arial, sans-serif;
+}
+
+.descricao {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+</style>

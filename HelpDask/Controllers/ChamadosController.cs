@@ -35,6 +35,28 @@ namespace HelpDask.Controllers
             return Ok(chamados);
         }
 
+        [HttpGet("{id:int}")]
+        public async Task<IActionResult> ObterPorId(int id)
+        {
+            var chamado = await _context.Chamados
+                .AsNoTracking()
+                .Where(chamado => chamado.Id == id)
+                .Select(chamado => new
+                {
+                    chamado.Id,
+                    chamado.Titulo,
+                    chamado.Descricao
+                })
+                .FirstOrDefaultAsync();
+
+            if(chamado is null)
+            {
+                return NotFound();
+            }
+
+            return Ok(chamado);
+        }
+
         [HttpPost]
         public async Task<IActionResult> Criar(
             [FromBody] CriarChamadoRequest dados)
