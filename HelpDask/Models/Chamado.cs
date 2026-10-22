@@ -9,5 +9,7 @@
         public string Descricao { get; set; } = string.Empty;
 
         public SituacaoChamado Situacao { get; set; } = SituacaoChamado.Aberto;
+
+        public DateTimeOffset? DataAbertura { get; set; }
     }
 }

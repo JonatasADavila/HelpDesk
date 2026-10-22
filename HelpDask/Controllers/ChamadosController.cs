@@ -29,7 +29,8 @@ namespace HelpDask.Controllers
                     chamado.Id,
                     chamado.Titulo,
                     chamado.Descricao,
-                    chamado.Situacao
+                    chamado.Situacao,
+                    chamado.DataAbertura
                 })
                 .ToListAsync();
 
@@ -47,7 +48,8 @@ namespace HelpDask.Controllers
                     chamado.Id,
                     chamado.Titulo,
                     chamado.Descricao,
-                    chamado.Situacao
+                    chamado.Situacao,
+                    chamado.DataAbertura
                 })
                 .FirstOrDefaultAsync();
 
@@ -66,7 +68,8 @@ namespace HelpDask.Controllers
             var chamado = new Chamado
             {
                 Titulo = dados.Titulo.Trim(),
-                Descricao = dados.Descricao.Trim()
+                Descricao = dados.Descricao.Trim(),
+                DataAbertura = DateTimeOffset.UtcNow
             };
 
             _context.Chamados.Add(chamado);
@@ -76,7 +79,9 @@ namespace HelpDask.Controllers
             {
                 chamado.Id,
                 chamado.Titulo,
-                chamado.Descricao
+                chamado.Descricao,
+                chamado.Situacao,
+                chamado.DataAbertura
             });
         }
     } 

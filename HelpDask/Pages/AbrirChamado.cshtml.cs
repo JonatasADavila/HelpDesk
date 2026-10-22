@@ -43,7 +43,8 @@ namespace HelpDask.Pages
             var chamado = new Chamado
             {
                 Titulo = this.Titulo,
-                Descricao = this.Descricao
+                Descricao = this.Descricao,
+                DataAbertura = DateTimeOffset.UtcNow
             };
 
             _context.Chamados.Add(chamado);

@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { nomeSituacao } from '../utils/situacaoChamado'
+  import { formatarData } from '../utils/formatarData'
 
 const rota = useRoute()
 
@@ -92,6 +93,8 @@ watch(
       <p class="descricao">{{ chamado.descricao }}</p>
       <h3>Situação</h3>
       <p>{{ nomeSituacao(chamado.situacao) }}</p>
+      <h3>Data de abertura</h3>
+      <p>{{ formatarData(chamado.dataAbertura) }}</p>
     </article>
   </main>
 </template>
