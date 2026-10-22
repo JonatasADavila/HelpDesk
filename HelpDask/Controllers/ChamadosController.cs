@@ -1,6 +1,8 @@
 ﻿using HelpDask.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using HelpDask.Contracts;
+using HelpDask.Models;
 
 namespace HelpDask.Controllers
 {
@@ -32,5 +34,26 @@ namespace HelpDask.Controllers
 
             return Ok(chamados);
         }
-    }
+
+        [HttpPost]
+        public async Task<IActionResult> Criar(
+            [FromBody] CriarChamadoRequest dados)
+        {
+            var chamado = new Chamado
+            {
+                Titulo = dados.Titulo.Trim(),
+                Descricao = dados.Descricao.Trim()
+            };
+
+            _context.Chamados.Add(chamado);
+            await _context.SaveChangesAsync();
+
+            return StatusCode(StatusCodes.Status201Created, new
+            {
+                chamado.Id,
+                chamado.Titulo,
+                chamado.Descricao
+            });
+        }
+    } 
 }

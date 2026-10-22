@@ -1,9 +1,16 @@
 <script setup>
+
   import { onMounted, ref } from 'vue'
 
   const chamados = ref([])
   const carregando = ref(true)
   const erro = ref('')
+  const titulo = ref('')
+  const descricao = ref('')
+  const enviando = ref(false)
+  const sucessoEnvio = ref('')
+  const erroEnvio = ref('')
+
 
   async function carregarChamados() {
     carregando.value = true
@@ -25,12 +32,96 @@
     }
   }
 
+  async function enviarChamado() {
+    if (enviando.value) {
+      return
+    }
+
+    enviando.value = true
+    sucessoEnvio.value = ''
+    erroEnvio.value = ''
+
+    try {
+      const resposta = await fetch('/api/chamados', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          titulo: titulo.value,
+          descricao: descricao.value,
+        })
+      })
+
+      if (!resposta.ok) {
+        const problema = await resposta.json().catch(() => null)
+
+        if (resposta.status === 400 && problema?.error) {
+          erroEnvio.value = Object.values(problema.errors).flat().join(' ')
+        } else {
+          erroEnvio.value =
+            'Não foi possivel concluir o envio. Confira a lista antes de tentar novamente.'
+        }
+
+        return
+      }
+
+      const criado = await resposta.json()
+
+      sucessoEnvio.value = `Chamado #${criado.id} aberto com sucesso!`
+      titulo.value = ''
+      descricao.value = ''
+
+      await carregarChamados()
+    } catch (falha) {
+      erroEnvio.value =
+        'Não foi possível confirmar o envio. Atualize a lista antes de tentar novamente.'
+
+      console.error('Erro ao enviar chamado:', falha)
+    } finally {
+      enviando.value = false
+    }
+  }
+
   onMounted(carregarChamados)
 </script>
 
 <template>
   <main class="pagina">
     <h1>HelpDask</h1>
+    <selection aria-labelledby="titulo-formulario">
+      <h2 id="titulo-formulario">Abrir Chamado</h2>
+
+      <form @submit.prevent="enviarChamado">
+        <div class="campo">
+          <label for="titulo">Título do problema</label>
+          <input id="titulo"
+                 v-model="titulo"
+                 type="text"
+                 maxlength="100"
+                 required />
+        </div>
+
+        <div class="campo">
+          <label for="descricao">Descrição</label>
+          <textarea id="descricao"
+                    v-model="descricao"
+                    rows="5"
+                    maxlength="500"
+                    required></textarea>
+        </div>
+
+        <button type="submit" :disabled="enviando">
+          {{ enviando ? 'Enviando...' : 'Abrir chamado' }}
+        </button>
+      </form>
+      <p v-if="sucessoEnvio" role="status">
+        {{ sucessoEnvio }}
+      </p>
+      <p v-if="erroEnvio" role="alert">
+        {{ erroEnvio }}
+      </p>
+    </selection>
     <h2>Chamados</h2>
     <p>Exibindo até 50 chamados, do maior número para o menor.</p>
 
@@ -119,5 +210,28 @@
   th {
     background-color: #eee;
     color: #222;
+  }
+
+  .campo {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+
+  input,
+  textarea {
+    padding: 10px;
+    border: 1px solid #aaa;
+    border-radius: 4px;
+    font-size: inherit;
+  }
+
+  textarea{
+    resize: vertical;
+  }
+
+  selection {
+    margin-bottom: 32px;
   }
 </style>
