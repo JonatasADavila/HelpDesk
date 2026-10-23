@@ -3,6 +3,7 @@
   import { onMounted, ref } from 'vue'
   import { RouterLink } from 'vue-router'
   import { nomeSituacao} from '../utils/situacaoChamado'
+  import { formatarData} from '../utils/formatarData'
 
   const chamados = ref([])
   const carregando = ref(true)
@@ -155,6 +156,8 @@
             <th scope="col">Título</th>
             <th scope="col">Descrição</th>
             <th scope="col">Situacao</th>
+            <th scope="col">Abertura</th>
+
           </tr>
         </thead>
 
@@ -173,6 +176,7 @@
             <td>{{ chamado.titulo }}</td>
             <td>{{ chamado.descricao }}</td>
             <td>{{ nomeSituacao(chamado.situacao) }}</td>
+            <td>{{ formatarData(chamado.dataAbertura) }}</td>
           </tr>
         </tbody>
       </table>
