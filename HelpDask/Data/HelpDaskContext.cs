@@ -1,11 +1,12 @@
 ﻿using HelpDask.Models;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace HelpDask.Data
 {
-    public class HelpDaskContext : DbContext
+    public class HelpDaskContext : IdentityDbContext<Usuario>
     {
-        public HelpDaskContext(DbContextOptions<HelpDaskContext> options) 
+        public HelpDaskContext(DbContextOptions<HelpDaskContext> options)
             : base(options)
         {
         }
