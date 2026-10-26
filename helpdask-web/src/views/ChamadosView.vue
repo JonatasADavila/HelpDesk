@@ -15,12 +15,16 @@
   const erroEnvio = ref('')
 
 
-  async function carregarChamados() {
+async function carregarChamados() {
     carregando.value = true
     erro.value = ''
 
     try {
-      const resposta = await fetch('/api/chamados')
+      const resposta = await fetch('/api/chamados', {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+      })
 
       if (!resposta.ok) {
         throw new Error(`Falha na consulta: HTTP ${resposta.status}`)
@@ -28,7 +32,8 @@
 
       chamados.value = await resposta.json()
     } catch (falha) {
-      erro.value = 'Não foi possível carregar os chamados. Tente novamente.'
+      erro.value =
+        'Não foi possível carregar os chamados. Tente novamente.'
       console.error('Erro ao consultar chamados:', falha)
     } finally {
       carregando.value = false
@@ -45,15 +50,30 @@
     erroEnvio.value = ''
 
     try {
+      const respostaToken = await fetch('/api/seguranca/csrf', {
+       credentials: 'same-origin',
+       cache: 'no-store',
+    })
+
+    if (!respostaToken.ok) {
+        throw new Error(
+          `Não foipossível preparar o envio: HTTP ${respostaToken.status}`,
+        )
+      }
+
+      const dadosToken = await respostaToken.json()
+
       const resposta = await fetch('/api/chamados', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
+          'X-CSRF-TOKEN': dadosToken.token,
         },
         body: JSON.stringify({
           titulo: titulo.value,
           descricao: descricao.value,
-        })
+        }),
       })
 
       if (!resposta.ok) {

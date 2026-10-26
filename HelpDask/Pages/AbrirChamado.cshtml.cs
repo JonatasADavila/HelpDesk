@@ -3,9 +3,16 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using System.ComponentModel.DataAnnotations;
 using HelpDask.Models;
 using HelpDask.Data;
+using HelpDask.Security;
+using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 
 namespace HelpDask.Pages
 {
+    [Authorize(Roles =
+        PerfisAcesso.Principal + "," +
+        PerfisAcesso.Administrador + "," +
+        PerfisAcesso.Funcionario)]
     public class AbrirChamadoModel : PageModel
     {
         private readonly HelpDaskContext _context;
@@ -40,11 +47,20 @@ namespace HelpDask.Pages
                 return Page();
             }
 
+            var solicitanteId = User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
+
+            if(string.IsNullOrEmpty(solicitanteId))
+            {
+                return Unauthorized();
+            }
+
             var chamado = new Chamado
             {
                 Titulo = this.Titulo,
                 Descricao = this.Descricao,
-                DataAbertura = DateTimeOffset.UtcNow
+                DataAbertura = DateTimeOffset.UtcNow,
+                SolicitanteId = solicitanteId,
             };
 
             _context.Chamados.Add(chamado);

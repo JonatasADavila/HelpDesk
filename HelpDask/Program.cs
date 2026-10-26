@@ -77,6 +77,7 @@ namespace HelpDask
             {
                 await InicializadorIdentity.ExecutarAsync(app.Services);
                 await InicializadorContaPrincipal.ExecutarAsync(app.Services);
+                await InicializadorContasTeste.ExecutarAsync(app.Services);
 
                 // Configure the HTTP request pipeline.
                 if (!app.Environment.IsDevelopment())
