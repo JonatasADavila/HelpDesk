@@ -40,11 +40,16 @@ namespace HelpDask.Migrations
                     b.Property<int>("Situacao")
                         .HasColumnType("int");
 
+                    b.Property<string>("SolicitanteId")
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("Titulo")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SolicitanteId");
 
                     b.ToTable("Chamados");
                 });
@@ -249,6 +254,16 @@ namespace HelpDask.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("AspNetUserTokens", (string)null);
+                });
+
+            modelBuilder.Entity("HelpDask.Models.Chamado", b =>
+                {
+                    b.HasOne("HelpDask.Models.Usuario", "Solicitante")
+                        .WithMany()
+                        .HasForeignKey("SolicitanteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Solicitante");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>

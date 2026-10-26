@@ -11,5 +11,8 @@
         public SituacaoChamado Situacao { get; set; } = SituacaoChamado.Aberto;
 
         public DateTimeOffset? DataAbertura { get; set; }
+
+        public String? SolicitanteId { get; set; }
+        public Usuario? Solicitante { get; set; }
     }
 }

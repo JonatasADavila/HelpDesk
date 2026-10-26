@@ -12,5 +12,16 @@ namespace HelpDask.Data
         }
 
         public DbSet<Chamado> Chamados { get; set; }
+
+        protected override void OnModelCreating(ModelBuilder builder)
+        {
+            base.OnModelCreating(builder);
+
+            builder.Entity<Chamado>()
+                .HasOne(chamado => chamado.Solicitante)
+                .WithMany()
+                .HasForeignKey(chamado => chamado.SolicitanteId)
+                .OnDelete(DeleteBehavior.Restrict);
+        }
     }
 }
