@@ -62,11 +62,21 @@ namespace HelpDask
                 };
             });
 
+            builder.Services.AddAntiforgery(options =>
+            {
+                options.HeaderName = "X-CSRF-TOKEN";
+
+                options.Cookie.HttpOnly = true;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                options.Cookie.SameSite = SameSiteMode.Lax;
+            });
+
             var app = builder.Build();
 
             if (app.Environment.IsDevelopment())
             {
                 await InicializadorIdentity.ExecutarAsync(app.Services);
+                await InicializadorContaPrincipal.ExecutarAsync(app.Services);
 
                 // Configure the HTTP request pipeline.
                 if (!app.Environment.IsDevelopment())
