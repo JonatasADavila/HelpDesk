@@ -95,7 +95,7 @@ async function entrar() {
 
 <template>
   <main class="pagina">
-    <h1>Entrar no HelpDask</h1>
+    <h1>Entrar no HelpDesk</h1>
 
     <form @submit.prevent="entrar">
        <div class="campo">

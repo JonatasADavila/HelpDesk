@@ -1,11 +1,12 @@
 <script setup>
 import { ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { nomeSituacao } from '../utils/situacaoChamado'
-  import { formatarData } from '../utils/formatarData'
+import { formatarData } from '../utils/formatarData'
+import { requisitarApi, SessaoExpiradaError} from '../services/api'
 
 const rota = useRoute()
-
+const router = useRouter()
 const chamado = ref(null)
 const carregando = ref(false)
 const erro = ref('')
@@ -18,7 +19,7 @@ async function carregarChamado(id, sinal) {
   chamado.value = null
 
   try {
-    const resposta = await fetch(
+    const resposta = await requisitarApi(
       `/api/chamados/${encodeURIComponent(id)}`,
       { signal: sinal },
     )
@@ -39,11 +40,16 @@ async function carregarChamado(id, sinal) {
     if (!sinal.aborted) {
       chamado.value = dados
     }
-  } catch (falha) {
-    if (!sinal.aborted) {
-      erro.value = 'Não foi possível carregar o chamado.'
-      console.error('Erro ao consultar chamado:', falha)
+   } catch (falha) {
+    if (sinal.aborted) return
+
+    if (falha instanceof SessaoExpiradaError) {
+      await router.replace({ name: 'login' })
+      return
     }
+
+    erro.value = 'Não foi possível carregar o chamado.'
+    console.error('Erro ao consultar chamado:', falha)
   } finally {
     if (!sinal.aborted) {
       carregando.value = false
@@ -84,7 +90,7 @@ watch(
     </p>
 
     <article v-else-if="chamado">
-      <h2>Chamado nº {{ chamado.id }}</h2>
+      <h2>Chamado nº {{ chamado.numeroExibicao }}</h2>
 
       <h3>Título</h3>
       <p>{{ chamado.titulo }}</p>

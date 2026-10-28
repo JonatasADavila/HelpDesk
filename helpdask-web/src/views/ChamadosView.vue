@@ -1,10 +1,12 @@
 <script setup>
 
   import { onMounted, ref } from 'vue'
-  import { RouterLink } from 'vue-router'
-  import { nomeSituacao} from '../utils/situacaoChamado'
-  import { formatarData} from '../utils/formatarData'
+  import { RouterLink, useRouter } from 'vue-router'
+  import { nomeSituacao } from '../utils/situacaoChamado'
+  import { formatarData } from '../utils/formatarData'
+  import { requisitarApi, SessaoExpiradaError } from '../services/api'
 
+  const router = useRouter()
   const chamados = ref([])
   const carregando = ref(true)
   const erro = ref('')
@@ -20,7 +22,7 @@ async function carregarChamados() {
     erro.value = ''
 
     try {
-      const resposta = await fetch('/api/chamados', {
+      const resposta = await requisitarApi('/api/chamados', {
         method: 'GET',
         credentials: 'same-origin',
         cache: 'no-store',
@@ -32,6 +34,11 @@ async function carregarChamados() {
 
       chamados.value = await resposta.json()
     } catch (falha) {
+      if(falha instanceof SessaoExpiradaError) {
+        await router.replace({ name: 'login'})
+        return
+       }
+
       erro.value =
         'Não foi possível carregar os chamados. Tente novamente.'
       console.error('Erro ao consultar chamados:', falha)
@@ -50,7 +57,7 @@ async function carregarChamados() {
     erroEnvio.value = ''
 
     try {
-      const respostaToken = await fetch('/api/seguranca/csrf', {
+      const respostaToken = await requisitarApi('/api/seguranca/csrf', {
        credentials: 'same-origin',
        cache: 'no-store',
     })
@@ -63,7 +70,7 @@ async function carregarChamados() {
 
       const dadosToken = await respostaToken.json()
 
-      const resposta = await fetch('/api/chamados', {
+      const resposta = await requisitarApi('/api/chamados', {
         method: 'POST',
         credentials: 'same-origin',
         headers: {
@@ -91,12 +98,15 @@ async function carregarChamados() {
 
       const criado = await resposta.json()
 
-      sucessoEnvio.value = `Chamado #${criado.id} aberto com sucesso!`
-      titulo.value = ''
-      descricao.value = ''
+      sucessoEnvio.value =
+        `Chamado #${criado.id} aberto com sucesso!`
 
       await carregarChamados()
     } catch (falha) {
+       if(falha instanceof SessaoExpiradaError) {
+         await router.replace({ name: 'login'})
+         return
+      }
       erroEnvio.value =
         'Não foi possível confirmar o envio. Atualize a lista antes de tentar novamente.'
 
@@ -111,7 +121,7 @@ async function carregarChamados() {
 
 <template>
   <main class="pagina">
-    <h1>HelpDask</h1>
+    <h1>HelpDesk</h1>
     <section aria-labelledby="titulo-formulario">
       <h2 id="titulo-formulario">Abrir Chamado</h2>
 
@@ -190,7 +200,7 @@ async function carregarChamados() {
                    params: { id: chamado.id },
                  }"
                 >
-                  {{ chamado.id }}
+                  {{ chamado.numeroExibicao }}
               </RouterLink>
             </td>
             <td>{{ chamado.titulo }}</td>
