@@ -1,0 +1,107 @@
+﻿using HelpDask.Data;
+using HelpDask.Models;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace HelpDask.Services
+{
+    public class CriacaoChamadoService
+    {
+        private readonly IServiceScopeFactory _escopos;
+
+        public CriacaoChamadoService(IServiceScopeFactory escopos)
+        {
+            _escopos = escopos;
+        }
+
+        public async Task<Chamado> CriarAsync(
+            string solicitanteId,
+            string titulo,
+            string descricao,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(solicitanteId))
+            {
+                throw new ArgumentException(
+                    "O solicitante é obrigatório.",
+                    nameof(solicitanteId));
+            }
+
+            Exception? ultimaFalha = null;
+
+            for (int tentativa = 1; tentativa <= 5; tentativa++)
+            {
+                try
+                {
+                    await using var escopo =
+                        _escopos.CreateAsyncScope();
+
+                    var banco = escopo.ServiceProvider
+                        .GetRequiredService<HelpDaskContext>();
+
+                    var contador = await banco.ContadoresChamados
+                        .SingleOrDefaultAsync(
+                            item => item.SolicitanteId == solicitanteId,
+                            cancellationToken);
+
+                    if (contador is null)
+                    {
+                        contador = new ContadorChamados
+                        {
+                            SolicitanteId = solicitanteId
+                        };
+
+                        banco.ContadoresChamados.Add(contador);
+                    }
+
+                    contador.UltimoNumero =
+                        checked(contador.UltimoNumero + 1);
+
+                    contador.Versao = Guid.NewGuid();
+
+                    var chamado = new Chamado
+                    {
+                        SolicitanteId = solicitanteId,
+                        NumeroPessoal = contador.UltimoNumero,
+                        Titulo = titulo.Trim(),
+                        Descricao = descricao.Trim(),
+                        DataAbertura = DateTimeOffset.UtcNow,
+                        Situacao = SituacaoChamado.Aberto
+                    };
+
+                    banco.Chamados.Add(chamado);
+
+                    await banco.SaveChangesAsync(cancellationToken);
+
+                    return chamado;
+                }
+                catch (Exception falha) when (EhDisputaDeGravacao(falha))
+                {
+                    ultimaFalha = falha;
+                }
+
+                await Task.Delay(
+                    tentativa * 50,
+                    cancellationToken);
+            }
+
+            throw new DbUpdateConcurrencyException(
+                "Não foi possível concluir a numeração após novas tentativas.",
+                ultimaFalha);
+        }
+
+        private static bool EhDisputaDeGravacao(Exception falha)
+        {
+            if (falha is DbUpdateConcurrencyException)
+            {
+                return true;
+            }
+
+            var erroSql = falha as SqlException
+                ?? falha.InnerException as SqlException;
+
+            return erroSql is not null
+                && erroSql.Number is 2601 or 2627 or 1205;
+        }
+    }
+}

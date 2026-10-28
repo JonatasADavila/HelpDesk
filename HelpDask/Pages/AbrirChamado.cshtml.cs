@@ -1,11 +1,11 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using System.ComponentModel.DataAnnotations;
-using HelpDask.Models;
-using HelpDask.Data;
 using HelpDask.Security;
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
+using HelpDask.Services;
+using Microsoft.EntityFrameworkCore;
 
 namespace HelpDask.Pages
 {
@@ -15,11 +15,11 @@ namespace HelpDask.Pages
         PerfisAcesso.Funcionario)]
     public class AbrirChamadoModel : PageModel
     {
-        private readonly HelpDaskContext _context;
+        private readonly CriacaoChamadoService _criacao;
 
-        public AbrirChamadoModel(HelpDaskContext context)
+        public AbrirChamadoModel(CriacaoChamadoService criacao)
         {
-            _context = context;
+            _criacao = criacao;
         }
 
         [BindProperty]
@@ -50,25 +50,33 @@ namespace HelpDask.Pages
             var solicitanteId = User.FindFirstValue(
                 ClaimTypes.NameIdentifier);
 
-            if(string.IsNullOrEmpty(solicitanteId))
+            if (string.IsNullOrEmpty(solicitanteId))
             {
                 return Unauthorized();
             }
 
-            var chamado = new Chamado
+            try
             {
-                Titulo = this.Titulo,
-                Descricao = this.Descricao,
-                DataAbertura = DateTimeOffset.UtcNow,
-                SolicitanteId = solicitanteId,
-            };
+                var chamado = await _criacao.CriarAsync(
+                    solicitanteId,
+                    Titulo,
+                    Descricao,
+                     HttpContext.RequestAborted);
 
-            _context.Chamados.Add(chamado);
-            await _context.SaveChangesAsync();
+                MensagemSucesso =
+                    $"Seu chamado nº {chamado.NumeroPessoal} foi aberto. "
+                    + $"Protocolo geral: #{chamado.Id}.";
 
-            MensagemSucesso = $"Chamado nº {chamado.Id} aberto com sucesso.";
+                return RedirectToPage();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                ModelState.AddModelError(
+                    String.Empty,
+                    "Não foi possível concluir a numeração devido a acessos simultâneos. tente novamente.");
 
-            return RedirectToPage();
+                return Page();
+            }
         }
     }
 }

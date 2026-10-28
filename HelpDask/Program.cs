@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using HelpDask.Models;
 using Microsoft.AspNetCore.Identity;
 using HelpDask.Security;
+using HelpDask.Services;
 
 namespace HelpDask
 {
@@ -70,6 +71,8 @@ namespace HelpDask
                 options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
                 options.Cookie.SameSite = SameSiteMode.Lax;
             });
+
+            builder.Services.AddScoped<CriacaoChamadoService>();
 
             var app = builder.Build();
 

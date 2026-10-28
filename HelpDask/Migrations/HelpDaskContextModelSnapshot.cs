@@ -37,6 +37,9 @@ namespace HelpDask.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("NumeroPessoal")
+                        .HasColumnType("int");
+
                     b.Property<int>("Situacao")
                         .HasColumnType("int");
 
@@ -49,9 +52,28 @@ namespace HelpDask.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SolicitanteId");
+                    b.HasIndex("SolicitanteId", "NumeroPessoal")
+                        .IsUnique()
+                        .HasFilter("[SolicitanteId] IS NOT NULL AND [NumeroPessoal] IS NOT NULL");
 
                     b.ToTable("Chamados");
+                });
+
+            modelBuilder.Entity("HelpDask.Models.ContadorChamados", b =>
+                {
+                    b.Property<string>("SolicitanteId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("UltimoNumero")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("Versao")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("SolicitanteId");
+
+                    b.ToTable("ContadoresChamados");
                 });
 
             modelBuilder.Entity("HelpDask.Models.Usuario", b =>
@@ -264,6 +286,15 @@ namespace HelpDask.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Solicitante");
+                });
+
+            modelBuilder.Entity("HelpDask.Models.ContadorChamados", b =>
+                {
+                    b.HasOne("HelpDask.Models.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("SolicitanteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>

@@ -6,6 +6,8 @@ using HelpDask.Models;
 using HelpDask.Security;
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
+using HelpDask.Services;
+using Microsoft.IdentityModel.Tokens;
 
 namespace HelpDask.Controllers
 {
@@ -18,14 +20,25 @@ namespace HelpDask.Controllers
     public class ChamadosController : ControllerBase
     {
         private readonly HelpDaskContext _context;
+        private readonly CriacaoChamadoService _criacao;
 
-        public ChamadosController(HelpDaskContext context)
+        public ChamadosController(
+            HelpDaskContext context,
+            CriacaoChamadoService criacao)
         {
             _context = context;
+            _criacao = criacao;
+        }
+
+        private bool ExibirProtocoloGeral()
+        {
+            return User.IsInRole(PerfisAcesso.Principal)
+                || User.IsInRole(PerfisAcesso.Administrador);
         }
 
         private IQueryable<Chamado> ChamadosVisiveis()
         {
+
             var consulta = _context.Chamados.AsNoTracking();
 
             var podemosVerTodos = 
@@ -48,12 +61,17 @@ namespace HelpDask.Controllers
         [HttpGet]
         public async Task<IActionResult> Listar()
         {
+            var exibirProtocoloGeral = ExibirProtocoloGeral();
             var chamados = await ChamadosVisiveis()
                 .OrderByDescending(chamado => chamado.Id)
                 .Take(50)
                 .Select(chamado => new
                 {
                     chamado.Id,
+                    chamado.NumeroPessoal,
+                    NumeroExibicao = exibirProtocoloGeral
+                        ? chamado.Id
+                        : chamado.NumeroPessoal,
                     chamado.Titulo,
                     chamado.Descricao,
                     chamado.Situacao,
@@ -67,11 +85,17 @@ namespace HelpDask.Controllers
         [HttpGet("{id:int}")]
         public async Task<IActionResult> ObterPorId(int id)
         {
-           var chamado = await ChamadosVisiveis()
+            var exibirProtocoloGeral = ExibirProtocoloGeral();
+
+            var chamado = await ChamadosVisiveis()
                 .Where(chamado => chamado.Id == id)
                 .Select(chamado => new
                 {
                     chamado.Id,
+                    chamado.NumeroPessoal,
+                    NumeroExibicao = exibirProtocoloGeral
+                        ? chamado.Id
+                        : chamado.NumeroPessoal,
                     chamado.Titulo,
                     chamado.Descricao,
                     chamado.Situacao,
@@ -90,7 +114,7 @@ namespace HelpDask.Controllers
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Criar(
-            [FromBody] CriarChamadoRequest dados)
+    [FromBody] CriarChamadoRequest dados)
         {
             var solicitanteId = User.FindFirstValue(
                 ClaimTypes.NameIdentifier);
@@ -100,25 +124,37 @@ namespace HelpDask.Controllers
                 return Unauthorized();
             }
 
-            var chamado = new Chamado
+            try
             {
-                Titulo = dados.Titulo.Trim(),
-                Descricao = dados.Descricao.Trim(),
-                DataAbertura = DateTimeOffset.UtcNow,
-                SolicitanteId = solicitanteId
-            };
+                var chamado = await _criacao.CriarAsync(
+                    solicitanteId,
+                    dados.Titulo,
+                    dados.Descricao,
+                    HttpContext.RequestAborted);
 
-            _context.Chamados.Add(chamado);
-            await _context.SaveChangesAsync();
+                var exibirProtocoloGeral = ExibirProtocoloGeral();
 
-            return StatusCode(StatusCodes.Status201Created, new
+                return StatusCode(StatusCodes.Status201Created, new
+                {
+                    chamado.Id,
+                    chamado.NumeroPessoal,
+                    NumeroExibicao = exibirProtocoloGeral
+                        ? chamado.Id
+                        : chamado.NumeroPessoal,
+                    chamado.Titulo,
+                    chamado.Descricao,
+                    chamado.Situacao,
+                    chamado.DataAbertura
+                });
+            }
+            catch (DbUpdateConcurrencyException)
             {
-                chamado.Id,
-                chamado.Titulo,
-                chamado.Descricao,
-                chamado.Situacao,
-                chamado.DataAbertura
-            });
+                return Conflict(new
+                {
+                    mensagem =
+                        "Não foi possível concluir a numeração devido a acessos simultâneos. Tente novamente."
+                });
+            }
         }
     } 
 }
