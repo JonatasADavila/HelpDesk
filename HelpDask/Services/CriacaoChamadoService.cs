@@ -1,6 +1,6 @@
 ﻿using HelpDask.Data;
 using HelpDask.Models;
-using Microsoft.Data.SqlClient;
+using Npgsql;
 using Microsoft.EntityFrameworkCore;
 
 namespace HelpDask.Services
@@ -97,11 +97,25 @@ namespace HelpDask.Services
                 return true;
             }
 
-            var erroSql = falha as SqlException
-                ?? falha.InnerException as SqlException;
+            var erroPostgres = falha as PostgresException
+                ?? falha.InnerException as PostgresException;
 
-            return erroSql is not null
-                && erroSql.Number is 2601 or 2627 or 1205;
+            if (erroPostgres is null)
+            {
+                return false;
+            }
+
+            if (erroPostgres.SqlState is
+                PostgresErrorCodes.DeadlockDetected or
+                PostgresErrorCodes.SerializationFailure)
+            {
+                return true;
+            }
+
+            return erroPostgres.SqlState == PostgresErrorCodes.UniqueViolation
+                && erroPostgres.ConstraintName is
+                    "PK_ContadoresChamados" or
+                    "IX_Chamados_SolicitanteId_NumeroPessoal";
         }
     }
 }

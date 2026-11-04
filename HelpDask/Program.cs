@@ -17,10 +17,10 @@ namespace HelpDask
             builder.Services.AddRazorPages();
             builder.Services.AddControllers();
             builder.Services.AddDbContext<HelpDaskContext>(options =>
-    options.UseSqlServer(
-        builder.Configuration.GetConnectionString("HelpDaskConnection")
+    options.UseNpgsql(
+        builder.Configuration.GetConnectionString("HelpDeskPostgresConnection")
         ?? throw new InvalidOperationException(
-            "A conexão HelpDaskConnection não foi configurada.")));
+            "A conexão HelpDeskPostgresConnection não foi configurada.")));
 
             builder.Services
     .AddIdentity<Usuario, IdentityRole>(options =>
@@ -81,30 +81,28 @@ namespace HelpDask
                 await InicializadorIdentity.ExecutarAsync(app.Services);
                 await InicializadorContaPrincipal.ExecutarAsync(app.Services);
                 await InicializadorContasTeste.ExecutarAsync(app.Services);
+            }
+            if (!app.Environment.IsDevelopment())
+            {
+                app.UseExceptionHandler("/Error");
+                app.UseHsts();
+            }
 
-                // Configure the HTTP request pipeline.
-                if (!app.Environment.IsDevelopment())
-                {
-                    app.UseExceptionHandler("/Error");
-                    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
-                    app.UseHsts();
-                }
+            app.UseHttpsRedirection();
 
-                app.UseHttpsRedirection();
+            app.UseRouting();
 
-                app.UseRouting();
+            app.UseAuthentication();
+            app.UseAuthorization();
 
-                app.UseAuthentication();
-                app.UseAuthorization();
+            app.MapStaticAssets();
 
-                app.MapStaticAssets();
-                app.MapRazorPages()
+            app.MapRazorPages()
                    .WithStaticAssets();
 
-                app.MapControllers();
+            app.MapControllers();
 
-                app.Run();
-            }
+            app.Run();
         }
     }
 }
