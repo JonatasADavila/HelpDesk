@@ -108,6 +108,25 @@ O arquivo de User Secrets fica fora do repositório. Ele não deve ser enviado a
 
 Os inicializadores de desenvolvimento criam os perfis e as contas quando necessário. Alterar uma senha nessa configuração não redefine a senha de uma conta já existente no banco.
 
+### Conta administrativa opcional para testes
+
+Para testar a área administrativa em desenvolvimento, acrescente esta propriedade
+na raiz do JSON de User Secrets, antes de `"ContasTeste"`:
+
+```json
+"ContaAdministrativaTeste": {
+  "NomeCompleto": "Administrador Teste",
+  "Email": "admin.teste@example.com",
+  "Senha": "<senha-local-forte>"
+},
+```
+
+Substitua o marcador da senha somente no arquivo local de User Secrets.
+Essa configuração cria uma conta com o perfil `AdministradorTI`.
+As duas contas de funcionário continuam configuradas em `ContasTeste`.
+
+O inicializador não altera automaticamente os perfis nem a senha de uma conta existente.
+
 ## 4. Criar as tabelas
 
 No Visual Studio, abra:
@@ -181,13 +200,20 @@ O Vite encaminha as requisições de `/api` para o backend HTTPS. O C# e o Vue p
 
 ## Perfis e identificação dos chamados
 
-| Perfil local | Acesso |
-|---|---|
-| `AdministradorPrincipal` | Todos os chamados disponíveis |
-| `AdministradorTI` | Todos os chamados disponíveis |
-| `Funcionario` | Somente os próprios chamados |
+| Perfil local | Abrir chamados | Consultar chamados |
+|---|---|---|
+| `AdministradorPrincipal` | Não | Todos os chamados |
+| `AdministradorTI` | Sim | Todos os chamados e os próprios em abas separadas |
+| `Funcionario` | Sim | Somente os próprios chamados |
 
-O funcionário visualiza sua numeração pessoal, iniciada em 1. O administrador visualiza o identificador geral.
+A conta principal é dedicada à administração e não pode criar chamados.
+Essa restrição é aplicada pela API e pela página Razor, além da interface.
+
+A conta administrativa pode alternar entre “Todos os chamados” e “Meus chamados”.
+Na visão geral, aparece o protocolo geral; na pessoal, aparece o número pessoal.
+A visão escolhida é preservada ao abrir os detalhes, voltar à lista e atualizar a página.
+
+A numeração pessoal começa em 1 para cada solicitante.
 
 Os endereços dos detalhes usam o identificador geral. Conhecer um endereço não concede acesso: a API verifica as permissões do usuário.
 

@@ -1,128 +1,219 @@
 <script setup>
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { nomeSituacao } from '../utils/situacaoChamado'
+import { formatarData } from '../utils/formatarData'
+import { requisitarApi, SessaoExpiradaError } from '../services/api'
+import {
+  podeAbrirChamados,
+  podeVerTodosOsChamados,
+  resolverVisaoChamados,
+} from '../services/permissoes'
 
-  import { onMounted, ref } from 'vue'
-  import { RouterLink, useRouter } from 'vue-router'
-  import { nomeSituacao } from '../utils/situacaoChamado'
-  import { formatarData } from '../utils/formatarData'
-  import { requisitarApi, SessaoExpiradaError } from '../services/api'
+const rota = useRoute()
+const router = useRouter()
 
-  const router = useRouter()
-  const chamados = ref([])
-  const carregando = ref(true)
-  const erro = ref('')
-  const titulo = ref('')
-  const descricao = ref('')
-  const enviando = ref(false)
-  const sucessoEnvio = ref('')
-  const erroEnvio = ref('')
+const chamados = ref([])
+const carregando = ref(true)
+const erro = ref('')
+const titulo = ref('')
+const descricao = ref('')
+const enviando = ref(false)
+const sucessoEnvio = ref('')
+const erroEnvio = ref('')
 
+const visaoAtual = computed(() =>
+  resolverVisaoChamados(rota.query.visao),
+)
+
+const somenteMeus = computed(() => visaoAtual.value === 'meus')
+
+const tituloLista = computed(() =>
+  somenteMeus.value ? 'Meus chamados' : 'Todos os chamados',
+)
+
+let controleConsulta = null
+
+function selecionarVisao(visao) {
+  return router.push({
+    name: 'chamados',
+    query: { visao },
+  })
+}
 
 async function carregarChamados() {
-    carregando.value = true
-    erro.value = ''
+  controleConsulta?.abort()
 
-    try {
-      const resposta = await requisitarApi('/api/chamados', {
-        method: 'GET',
-        credentials: 'same-origin',
+  const controle = new AbortController()
+  controleConsulta = controle
+
+  carregando.value = true
+  erro.value = ''
+  chamados.value = []
+
+  try {
+    const resposta = await requisitarApi(
+      `/api/chamados?meus=${somenteMeus.value}`,
+      {
         cache: 'no-store',
-      })
+        signal: controle.signal,
+      },
+    )
 
-      if (!resposta.ok) {
-        throw new Error(`Falha na consulta: HTTP ${resposta.status}`)
-      }
+    if (controle.signal.aborted) return
 
-      chamados.value = await resposta.json()
-    } catch (falha) {
-      if(falha instanceof SessaoExpiradaError) {
-        await router.replace({ name: 'login'})
-        return
-       }
-
-      erro.value =
-        'Não foi possível carregar os chamados. Tente novamente.'
-      console.error('Erro ao consultar chamados:', falha)
-    } finally {
-      carregando.value = false
-    }
-  }
-
-  async function enviarChamado() {
-    if (enviando.value) {
+    if (resposta.status === 403) {
+      erro.value = 'Sua conta não tem acesso a esta consulta.'
       return
     }
 
-    enviando.value = true
-    sucessoEnvio.value = ''
-    erroEnvio.value = ''
+    if (!resposta.ok) {
+      throw new Error(`Falha na consulta: HTTP ${resposta.status}`)
+    }
 
-    try {
-      const respostaToken = await requisitarApi('/api/seguranca/csrf', {
-       credentials: 'same-origin',
-       cache: 'no-store',
+    const dados = await resposta.json()
+
+    if (!controle.signal.aborted) {
+      chamados.value = dados
+    }
+  } catch (falha) {
+    if (controle.signal.aborted) return
+
+    if (falha instanceof SessaoExpiradaError) {
+      await router.replace({ name: 'login' })
+      return
+    }
+
+    erro.value =
+      'Não foi possível carregar os chamados. Tente novamente.'
+    console.error('Erro ao consultar chamados:', falha)
+  } finally {
+    if (!controle.signal.aborted) {
+      carregando.value = false
+    }
+  }
+}
+
+async function enviarChamado() {
+  if (enviando.value || !podeAbrirChamados.value) {
+    return
+  }
+
+  enviando.value = true
+  sucessoEnvio.value = ''
+  erroEnvio.value = ''
+
+  try {
+    const respostaToken = await requisitarApi('/api/seguranca/csrf', {
+      cache: 'no-store',
     })
 
     if (!respostaToken.ok) {
-        throw new Error(
-          `Não foipossível preparar o envio: HTTP ${respostaToken.status}`,
-        )
-      }
-
-      const dadosToken = await respostaToken.json()
-
-      const resposta = await requisitarApi('/api/chamados', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-TOKEN': dadosToken.token,
-        },
-        body: JSON.stringify({
-          titulo: titulo.value,
-          descricao: descricao.value,
-        }),
-      })
-
-      if (!resposta.ok) {
-        const problema = await resposta.json().catch(() => null)
-
-        if (resposta.status === 400 && problema?.errors) {
-          erroEnvio.value = Object.values(problema.errors).flat().join(' ')
-        } else {
-          erroEnvio.value =
-            'Não foi possivel concluir o envio. Confira a lista antes de tentar novamente.'
-        }
-
-        return
-      }
-
-      const criado = await resposta.json()
-
-      sucessoEnvio.value =
-        `Chamado #${criado.id} aberto com sucesso!`
-
-      await carregarChamados()
-    } catch (falha) {
-       if(falha instanceof SessaoExpiradaError) {
-         await router.replace({ name: 'login'})
-         return
-      }
-      erroEnvio.value =
-        'Não foi possível confirmar o envio. Atualize a lista antes de tentar novamente.'
-
-      console.error('Erro ao enviar chamado:', falha)
-    } finally {
-      enviando.value = false
+      throw new Error(
+        `Não foi possível preparar o envio: HTTP ${respostaToken.status}`,
+      )
     }
-  }
 
-  onMounted(carregarChamados)
+    const dadosToken = await respostaToken.json()
+
+    if (!dadosToken.token) {
+      throw new Error('O servidor não retornou o token CSRF.')
+    }
+
+    const resposta = await requisitarApi('/api/chamados', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-TOKEN': dadosToken.token,
+      },
+      body: JSON.stringify({
+        titulo: titulo.value,
+        descricao: descricao.value,
+      }),
+    })
+
+    if (!resposta.ok) {
+      const problema = await resposta.json().catch(() => null)
+
+      if (resposta.status === 403) {
+        erroEnvio.value =
+          'Sua conta não tem permissão para abrir chamados.'
+      } else if (resposta.status === 400 && problema?.errors) {
+        erroEnvio.value = Object.values(problema.errors).flat().join(' ')
+      } else {
+        erroEnvio.value =
+          'Não foi possível concluir o envio. Confira a lista antes de tentar novamente.'
+      }
+
+      return
+    }
+
+    const criado = await resposta.json()
+
+    sucessoEnvio.value =
+      `Chamado nº ${criado.numeroPessoal} aberto com sucesso!`
+
+    titulo.value = ''
+    descricao.value = ''
+
+    if (somenteMeus.value) {
+      await carregarChamados()
+    } else {
+      await selecionarVisao('meus')
+    }
+  } catch (falha) {
+    if (falha instanceof SessaoExpiradaError) {
+      await router.replace({ name: 'login' })
+      return
+    }
+
+    erroEnvio.value =
+      'Não foi possível confirmar o envio. Atualize a lista antes de tentar novamente.'
+
+    console.error('Erro ao enviar chamado:', falha)
+  } finally {
+    enviando.value = false
+  }
+}
+
+watch(visaoAtual, carregarChamados, { immediate: true })
+
+onBeforeUnmount(() => {
+  controleConsulta?.abort()
+})
 </script>
 
 <template>
   <main class="pagina">
     <h1>HelpDesk</h1>
-    <section aria-labelledby="titulo-formulario">
+    <nav
+      v-if="podeVerTodosOsChamados && podeAbrirChamados"
+      class="abas"
+      aria-label="Visão de chamados"
+    >
+      <button
+        type="button"
+        :class="{ ativa: !somenteMeus }"
+        :aria-pressed="!somenteMeus"
+        @click="selecionarVisao('todos')"
+      >
+        Todos os chamados
+      </button>
+
+      <button
+        type="button"
+        :class="{ ativa: somenteMeus }"
+        :aria-pressed="somenteMeus"
+        @click="selecionarVisao('meus')"
+      >
+        Meus chamados
+      </button>
+    </nav>
+
+    <section
+      v-if="podeAbrirChamados"
+      aria-labelledby="titulo-formulario"
+      >
       <h2 id="titulo-formulario">Abrir Chamado</h2>
 
       <form @submit.prevent="enviarChamado">
@@ -155,7 +246,7 @@ async function carregarChamados() {
         {{ erroEnvio }}
       </p>
     </section>
-    <h2>Chamados</h2>
+    <h2>{{ tituloLista}}</h2>
     <p>Exibindo até 50 chamados, do maior número para o menor.</p>
 
     <button type="button"
@@ -182,7 +273,9 @@ async function carregarChamados() {
 
         <thead>
           <tr>
-            <th scope="col">Número</th>
+            <th scope="col">
+              {{ somenteMeus ? 'Número pessoal' : 'Protocolo geral' }}
+            </th>
             <th scope="col">Título</th>
             <th scope="col">Descrição</th>
             <th scope="col">Situacao</th>
@@ -198,6 +291,7 @@ async function carregarChamados() {
                  :to="{
                    name: 'chamado-detalhes',
                    params: { id: chamado.id },
+                   query: { visao: visaoAtual },
                  }"
                 >
                   {{ chamado.numeroExibicao }}
@@ -280,5 +374,26 @@ async function carregarChamados() {
 
   section {
     margin-bottom: 32px;
+  }
+
+  .abas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 24px;
+    border-bottom: 1px solid #ccc;
+    padding-bottom: 12px;
+  }
+
+  .abas button {
+  border: 1px solid #1c5778;
+  border-radius: 4px;
+  background: #fff;
+  color: #1c5778;
+  }
+
+  .abas button.ativa {
+    background: #1c5778;
+    color: #fff;
   }
 </style>

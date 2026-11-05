@@ -1,4 +1,4 @@
-﻿using HelpDask.Data;
+using HelpDask.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using HelpDask.Contracts;
@@ -36,16 +36,13 @@ namespace HelpDask.Controllers
                 || User.IsInRole(PerfisAcesso.Administrador);
         }
 
-        private IQueryable<Chamado> ChamadosVisiveis()
+        private IQueryable<Chamado> ChamadosVisiveis(
+            bool somenteMeus = false)
         {
 
             var consulta = _context.Chamados.AsNoTracking();
 
-            var podemosVerTodos = 
-                User.IsInRole(PerfisAcesso.Principal) ||
-                User.IsInRole(PerfisAcesso.Administrador);
-
-            if (podemosVerTodos)
+            if (!somenteMeus && ExibirProtocoloGeral())
             {
                 return consulta;
             }
@@ -53,16 +50,28 @@ namespace HelpDask.Controllers
             var solicitanteId = User.FindFirstValue(
                 ClaimTypes.NameIdentifier);
 
+           if (string.IsNullOrWhiteSpace(solicitanteId))
+            {
+                return consulta.Where(chamado => false);
+            }
+
             return consulta.Where(chamado =>
-            solicitanteId != null 
-            && chamado.SolicitanteId == solicitanteId);
+            chamado.SolicitanteId == solicitanteId);
         }
 
         [HttpGet]
-        public async Task<IActionResult> Listar()
+        public async Task<IActionResult> Listar(
+            [FromQuery] bool meus = false)
         {
-            var exibirProtocoloGeral = ExibirProtocoloGeral();
-            var chamados = await ChamadosVisiveis()
+            if (meus && User.IsInRole(PerfisAcesso.Principal))
+            {
+                return Forbid();
+            }
+
+            var exibirProtocoloGeral =
+                ! meus && ExibirProtocoloGeral();
+
+            var chamados = await ChamadosVisiveis(meus)
                 .OrderByDescending(chamado => chamado.Id)
                 .Take(50)
                 .Select(chamado => new
@@ -77,17 +86,26 @@ namespace HelpDask.Controllers
                     chamado.Situacao,
                     chamado.DataAbertura
                 })
-                .ToListAsync();
+                .ToListAsync(HttpContext.RequestAborted);
 
             return Ok(chamados);
         }
 
         [HttpGet("{id:int}")]
-        public async Task<IActionResult> ObterPorId(int id)
+        public async Task<IActionResult> ObterPorId(
+            int id,
+            [FromQuery] bool meus = false)
         {
-            var exibirProtocoloGeral = ExibirProtocoloGeral();
 
-            var chamado = await ChamadosVisiveis()
+            if (meus && User.IsInRole(PerfisAcesso.Principal))
+            {
+                return Forbid();
+            }
+
+            var exibirProtocoloGeral =
+                !meus && ExibirProtocoloGeral();
+
+            var chamado = await ChamadosVisiveis(meus)
                 .Where(chamado => chamado.Id == id)
                 .Select(chamado => new
                 {
@@ -101,8 +119,8 @@ namespace HelpDask.Controllers
                     chamado.Situacao,
                     chamado.DataAbertura
                 })
-                .FirstOrDefaultAsync();
-            
+                .FirstOrDefaultAsync(HttpContext.RequestAborted);
+
             if(chamado is null)
             {
                 return NotFound();
@@ -112,10 +130,11 @@ namespace HelpDask.Controllers
         }
 
         [HttpPost]
+        [Authorize(Policy = PoliticasAcesso.CriarChamados)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Criar(
-    [FromBody] CriarChamadoRequest dados)
-        {
+            [FromBody] CriarChamadoRequest dados)
+            {
             var solicitanteId = User.FindFirstValue(
                 ClaimTypes.NameIdentifier);
 
@@ -156,5 +175,5 @@ namespace HelpDask.Controllers
                 });
             }
         }
-    } 
+    }
 }

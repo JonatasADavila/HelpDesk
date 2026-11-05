@@ -36,6 +36,23 @@ namespace HelpDask
     .AddEntityFrameworkStores<HelpDaskContext>()
     .AddDefaultTokenProviders();
 
+            builder.Services.AddAuthorization(options =>
+            {
+                options.AddPolicy(
+                    PoliticasAcesso.CriarChamados,
+                    politica =>
+                    {
+                        politica.RequireAuthenticatedUser();
+
+                        politica.RequireAssertion(contexto =>
+                            !contexto.User.IsInRole(PerfisAcesso.Principal)
+                            && (
+                                contexto.User.IsInRole(PerfisAcesso.Administrador)
+                                || contexto.User.IsInRole(PerfisAcesso.Funcionario)
+                            ));
+                    });
+            });
+
             builder.Services.ConfigureApplicationCookie(options =>
             {
                 options.Cookie.Name = "HelpDask.Auth";

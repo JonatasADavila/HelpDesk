@@ -1,0 +1,31 @@
+import { computed } from 'vue'
+import { usuarioAtual } from './sessao'
+
+const perfis = computed(() => usuarioAtual.value?.perfis ?? [])
+
+export const podeVerTodosOsChamados = computed(
+  () =>
+    perfis.value.includes('AdministradorPrincipal') ||
+    perfis.value.includes('AdministradorTI'),
+)
+
+export const podeAbrirChamados = computed(
+  () =>
+    !perfis.value.includes('AdministradorPrincipal') &&
+    (
+      perfis.value.includes('AdministradorTI') ||
+      perfis.value.includes('Funcionario')
+    ),
+)
+
+export function resolverVisaoChamados(visaoSolicitante) {
+  if (!podeVerTodosOsChamados.value) {
+    return 'meus';
+  }
+
+  if (podeAbrirChamados.value && visaoSolicitante === 'meus') {
+    return 'meus';
+  }
+
+  return 'todos';
+}

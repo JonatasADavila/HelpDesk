@@ -1,28 +1,44 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { nomeSituacao } from '../utils/situacaoChamado'
 import { formatarData } from '../utils/formatarData'
 import { requisitarApi, SessaoExpiradaError} from '../services/api'
+import { resolverVisaoChamados} from '../services/permissoes'
 
 const rota = useRoute()
 const router = useRouter()
+
 const chamado = ref(null)
 const carregando = ref(false)
 const erro = ref('')
 const naoEncontrado = ref(false)
 
-async function carregarChamado(id, sinal) {
+const visaoAtual = computed(() =>
+  resolverVisaoChamados(rota.query.visao),
+)
+
+async function carregarChamado(id, visao, sinal) {
   carregando.value = true
   erro.value = ''
   naoEncontrado.value = false
   chamado.value = null
 
   try {
-    const resposta = await requisitarApi(
-      `/api/chamados/${encodeURIComponent(id)}`,
-      { signal: sinal },
-    )
+    const parametros = new URLSearchParams({
+      meus: String(visao === 'meus'),
+    })
+
+    const endereco =
+      '/api/chamados/' +
+      encodeURIComponent(id) +
+      '?' +
+      parametros.toString()
+
+    const resposta = await requisitarApi(endereco, {
+      signal: sinal,
+      cache: 'no-store',
+    })
 
     if (sinal.aborted) return
 
@@ -58,12 +74,12 @@ async function carregarChamado(id, sinal) {
 }
 
 watch(
-  () => rota.params.id,
-  (id, anterior, aoLimpar) => {
+  [() => rota.params.id, visaoAtual],
+  ([id, visao], anterior, aoLimpar) => {
     const controle = new AbortController()
 
     aoLimpar(() => controle.abort())
-    carregarChamado(id, controle.signal)
+    carregarChamado(id, visao, controle.signal)
   },
   { immediate: true },
 )
@@ -71,7 +87,12 @@ watch(
 
 <template>
   <main class="pagina">
-    <RouterLink :to="{ name: 'chamados' }">
+    <RouterLink
+      :to="{
+        name: 'chamados',
+        query: { visao: visaoAtual }
+      }"
+    >
       Voltar aos chamados
     </RouterLink>
 
@@ -90,7 +111,10 @@ watch(
     </p>
 
     <article v-else-if="chamado">
-      <h2>Chamado nº {{ chamado.numeroExibicao }}</h2>
+      <h2>
+        {{ visaoAtual === 'meus' ? 'Chamado nº' : 'Protocolo geral nº' }}
+        {{ chamado.numeroExibicao }}
+      </h2>
 
       <h3>Título</h3>
       <p>{{ chamado.titulo }}</p>

@@ -9,10 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HelpDask.Pages
 {
-    [Authorize(Roles =
-        PerfisAcesso.Principal + "," +
-        PerfisAcesso.Administrador + "," +
-        PerfisAcesso.Funcionario)]
+    [Authorize(Policy = PoliticasAcesso.CriarChamados)]
     public class AbrirChamadoModel : PageModel
     {
         private readonly CriacaoChamadoService _criacao;

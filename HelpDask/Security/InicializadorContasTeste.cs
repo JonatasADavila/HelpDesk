@@ -40,8 +40,26 @@ namespace HelpDask.Security
                     "Configure as duas ContasTeste no UserSecrets.");
             }
 
-            foreach (var conta in contas)
+            var contasComPerfil = contas
+                .Select(conta => (
+                    Configuracao:conta,
+                    Perfil: PerfisAcesso.Funcionario))
+                .ToList();
+
+            var contaAdministrativa = configuracao
+                                .GetSection("ContaAdministrativaTeste");
+
+            if(contaAdministrativa.Exists())
             {
+                contasComPerfil.Add((
+                    Configuracao: contaAdministrativa,
+                    Perfil: PerfisAcesso.Administrador));
+            }
+
+            foreach (var item in contasComPerfil)
+            {
+                var conta = item.Configuracao;
+                var perfilEsperado = item.Perfil;
                 var nome = conta["NomeCompleto"];
                 var email = conta["Email"];
                 var senha = conta["Senha"];
@@ -62,7 +80,7 @@ namespace HelpDask.Security
                     var perfis = await usuarios.GetRolesAsync(existente);
 
                     if (perfis.Count != 1
-                        || !perfis.Contains(PerfisAcesso.Funcionario))
+                        || !perfis.Contains(perfilEsperado))
                     {
                         throw new InvalidCastException(
                             "Uma conta de teste existente possui perfis inesperados.");
@@ -87,7 +105,7 @@ namespace HelpDask.Security
 
                 var associacao = await usuarios.AddToRoleAsync(
                     usuario,
-                    PerfisAcesso.Funcionario);
+                    perfilEsperado);
 
                 ExigirSucesso(associacao);
 
