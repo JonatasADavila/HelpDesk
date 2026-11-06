@@ -15,6 +15,8 @@ O produto se chama **HelpDesk**.
 - Identificador geral único para cada chamado.
 - Controle de concorrência na geração da numeração.
 - Proteção contra CSRF nas operações de alteração.
+- Menu lateral recolhível com grupo HelpDesk expansível e acesso a Chamados.
+- Cabeçalho e menu em componentes separados, com tema visual centralizado.
 
 A aplicação ainda está em desenvolvimento e não está pronta para implantação em produção.
 
@@ -269,6 +271,7 @@ Essas verificações cobrem os fluxos básicos e um cenário simples de concorr�
 - Adicionar filtros, paginação, relatórios e metas de atendimento configuráveis.
 - Manter a previsão de conclusão opcional.
 - Preparar testes adicionais, documentação operacional e backup com restauração.
+- Aprimorar a apresentação dos formulários, listas e detalhes dos chamados.
 
 ## Integração futura com portal corporativo
 

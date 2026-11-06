@@ -1,0 +1,46 @@
+:root{
+   font-family: Arial, sans-serif;
+   color: #22313f;
+   background: #eef1f4;
+
+   --cor-menu: #22313f;
+   --cor-primaria: #1c5778;
+   --cor-fundo: #eef1f4;
+   --cor-superficie: #fff;
+   --cor-borda: #d5dde3;
+}
+
+*{
+   box-sizing: border-box;
+}
+
+body{
+   margin: 0;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+a {
+   color: var(--cor-primaria);
+}
+
+:focus-visible {
+   outline: 3px solid #2684c7;
+   outline-offset: 3px;
+}
+
+.estrutura .area-conteudo .pagina {
+   width: 100%;
+   max-width: 1280px;
+   margin: 0 auto;
+   padding: clamp(16px, 3vw, 36px);
+   font-family: inherit;
+}
+
+.tabela-container table {
+	min-width: 680px;
+}

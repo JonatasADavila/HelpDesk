@@ -1,6 +1,8 @@
 <script setup>
 import { ref } from 'vue'
-import { RouterLink, RouterView, useRouter } from 'vue-router'
+import { RouterView, useRouter } from 'vue-router'
+import MenuLateral from './components/layout/MenuLateral.vue'
+import CabecalhoAplicacao from './components/layout/CabecalhoAplicacao.vue'
 import {
   usuarioAtual,
   erroSessao,
@@ -8,8 +10,15 @@ import {
 } from './services/sessao'
 
 const router = useRouter()
+const menuAberto = ref(true)
 const saindo = ref(false)
 const erroSaida = ref('')
+
+function fecharMenuEmTelaPequena() {
+  if (window.matchMedia('(max-width: 900px)').matches) {
+    menuAberto.value = false
+  }
+}
 
 async function sair() {
   if (saindo.value) return
@@ -31,48 +40,122 @@ async function sair() {
 </script>
 
 <template>
-  <header v-if="usuarioAtual" class="cabecalho">
-    <RouterLink :to="{ name: 'chamados' }">
-      HelpDesk
-    </RouterLink>
+  <div
+    v-if="usuarioAtual"
+    class="estrutura"
+    :class="{ 'menu-fechado': !menuAberto }"
+  >
+    <CabecalhoAplicacao
+      class="area-cabecalho"
+      :nome-usuario="usuarioAtual.nomeCompleto"
+      :menu-aberto="menuAberto"
+      :saindo="saindo"
+      @alternar-menu="menuAberto = !menuAberto"
+      @sair="sair"
+    />
 
-    <span>{{ usuarioAtual.nomeCompleto }}</span>
+    <MenuLateral
+      id="menu-lateral"
+      v-show="menuAberto"
+      class="area-menu"
+      @navegar="fecharMenuEmTelaPequena"
+    />
 
-    <button type="button" :disabled="saindo" @click="sair">
-      {{ saindo ? 'Saindo...' : 'Sair da conta' }}
-    </button>
-  </header>
+    <div class="area-conteudo">
+      <p v-if="erroSessao" class="aviso" role="alert">
+        {{ erroSessao }}
+      </p>
 
-  <p v-if="erroSessao" class="aviso" role="alert">
-    {{ erroSessao }}
-  </p>
+      <p v-if="erroSaida" class="aviso" role="alert">
+        {{ erroSaida }}
+      </p>
 
-  <p v-if="erroSaida" class="aviso" role="alert">
-    {{ erroSaida }}
-  </p>
+      <RouterView />
+    </div>
+  </div>
 
-  <RouterView />
+  <div v-else class="tela-acesso">
+    <p v-if="erroSessao" class="aviso" role="alert">
+      {{ erroSessao }}
+    </p>
+
+    <p v-if="erroSaida" class="aviso" role="alert">
+      {{ erroSaida }}
+    </p>
+
+    <RouterView />
+  </div>
 </template>
 
 <style scoped>
-.cabecalho {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 16px 24px;
-  border-bottom: 1px solid #ccc;
-  font-family: Arial, sans-serif;
+.estrutura {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'menu cabecalho'
+    'menu conteudo';
+  min-height: 100dvh;
+  background: var(--cor-fundo);
 }
 
-.cabecalho button {
-  padding: 8px 16px;
-  cursor: pointer;
+.estrutura.menu-fechado {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'cabecalho'
+    'conteudo';
+}
+
+.area-cabecalho {
+  grid-area: cabecalho;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.area-menu {
+  grid-area: menu;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow-y: auto;
+}
+
+.area-conteudo {
+  grid-area: conteudo;
+  min-width: 0;
+}
+
+.tela-acesso {
+  min-height: 100dvh;
+  padding: 16px;
 }
 
 .aviso {
   margin: 16px 24px;
   color: #a00000;
+}
+
+@media (max-width: 900px) {
+  .estrutura {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      'cabecalho'
+      'menu'
+      'conteudo';
+  }
+
+  .estrutura.menu-fechado {
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'cabecalho'
+      'conteudo';
+  }
+
+  .area-menu {
+    position: static;
+    height: auto;
+  }
 }
 </style>
