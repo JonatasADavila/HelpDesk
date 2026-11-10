@@ -1,14 +1,18 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { nomeSituacao } from '../utils/situacaoChamado'
-import { formatarData } from '../utils/formatarData'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Plus, RefreshCw, Search } from 'lucide-vue-next'
 import { requisitarApi, SessaoExpiradaError } from '../services/api'
+import NovoChamadoDialog from '../components/chamados/NovoChamadoDialog.vue'
 import {
   podeAbrirChamados,
   podeVerTodosOsChamados,
   resolverVisaoChamados,
 } from '../services/permissoes'
+
+const TabelaChamados = defineAsyncComponent(() =>
+  import('../components/chamados/TabelaChamados.vue'),
+)
 
 const rota = useRoute()
 const router = useRouter()
@@ -21,9 +25,34 @@ const descricao = ref('')
 const enviando = ref(false)
 const sucessoEnvio = ref('')
 const erroEnvio = ref('')
+const formularioAberto = ref(false)
+const busca = ref('')
+const situacaoSelecionada = ref('')
+
+const chamadosFiltrados = computed(() => {
+  const termo = busca.value.trim().toLocaleLowerCase('pt-BR')
+
+  return chamados.value.filter((chamado) => {
+    const tituloChamado = String(chamado.titulo ?? '')
+      .toLocaleLowerCase('pt-BR')
+
+    const protocolo = String(chamado.numeroExibicao ?? '')
+
+    const correspondeBusca =
+      !termo ||
+      tituloChamado.includes(termo) ||
+      protocolo.includes(termo)
+
+    const correspondeSituacao =
+      situacaoSelecionada.value === '' ||
+      Number(chamado.situacao) === Number(situacaoSelecionada.value)
+
+    return correspondeBusca && correspondeSituacao
+  })
+})
 
 const visaoAtual = computed(() =>
-  resolverVisaoChamados(rota.query.visao),
+ resolverVisaoChamados(rota.query.visao),
 )
 
 const somenteMeus = computed(() => visaoAtual.value === 'meus')
@@ -33,6 +62,12 @@ const tituloLista = computed(() =>
 )
 
 let controleConsulta = null
+
+function abrirFormulario() {
+  sucessoEnvio.value = ''
+  erroEnvio.value = ''
+  formularioAberto.value = true
+}
 
 function selecionarVisao(visao) {
   return router.push({
@@ -86,6 +121,7 @@ async function carregarChamados() {
 
     erro.value =
       'Não foi possível carregar os chamados. Tente novamente.'
+
     console.error('Erro ao consultar chamados:', falha)
   } finally {
     if (!controle.signal.aborted) {
@@ -150,6 +186,8 @@ async function enviarChamado() {
 
     const criado = await resposta.json()
 
+    formularioAberto.value = false
+
     sucessoEnvio.value =
       `Chamado nº ${criado.numeroPessoal} aberto com sucesso!`
 
@@ -184,17 +222,50 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="pagina">
-    <h1>HelpDesk</h1>
+  <main
+    class="hd:w-full hd:px-5 hd:py-7 hd:font-sans hd:sm:px-7 hd:lg:px-8"
+  >
+    <header
+      class="hd:mb-7 hd:flex hd:flex-wrap hd:items-center hd:justify-between hd:gap-4"
+    >
+      <div>
+        <h1
+          class="hd:m-0 hd:text-3xl hd:font-bold hd:tracking-tight hd:text-titulo"
+        >
+          Chamados
+        </h1>
+
+        <p class="hd:m-0 hd:mt-2 hd:text-base hd:text-slate-600">
+          Organize e acompanhe os atendimentos.
+        </p>
+      </div>
+
+      <button
+        v-if="podeAbrirChamados"
+        type="button"
+        class="hd:flex hd:items-center hd:gap-2 hd:rounded-lg hd:border-0 hd:bg-marca hd:px-5 hd:py-3 hd:text-base hd:font-semibold hd:text-white hd:hover:bg-blue-700"
+        @click="abrirFormulario"
+      >
+        <Plus :size="22" aria-hidden="true" />
+        Novo chamado
+      </button>
+    </header>
+
     <nav
       v-if="podeVerTodosOsChamados && podeAbrirChamados"
-      class="abas"
       aria-label="Visão de chamados"
+      class="hd:flex hd:gap-4 hd:border-0 hd:border-b hd:border-solid hd:border-slate-300"
     >
       <button
         type="button"
-        :class="{ ativa: !somenteMeus }"
         :aria-pressed="!somenteMeus"
+        class="hd:cursor-pointer hd:border-0 hd:border-b-2 hd:border-solid
+               hd:bg-transparent hd:px-3 hd:py-3 hd:text-sm"
+        :class="
+          !somenteMeus
+              ? 'hd:border-marca hd:font-semibold hd:text-marca'
+              : 'hd:border-transparent hd:text-slate-600 hd:hover:text-marca'
+        "
         @click="selecionarVisao('todos')"
       >
         Todos os chamados
@@ -202,198 +273,146 @@ onBeforeUnmount(() => {
 
       <button
         type="button"
-        :class="{ ativa: somenteMeus }"
         :aria-pressed="somenteMeus"
+        class="hd:cursor-pointer hd:border-0 hd:border-b-2 hd:border-solid
+               hd:bg-transparent hd:px-3 hd:py-3 hd:text-sm"
+        :class="
+          somenteMeus
+              ? 'hd:border-marca hd:font-semibold hd:text-marca'
+              : 'hd:border-transparent hd:text-slate-600 hd:hover:text-marca'
+        "
         @click="selecionarVisao('meus')"
       >
         Meus chamados
       </button>
     </nav>
 
-    <section
+    <NovoChamadoDialog
       v-if="podeAbrirChamados"
-      aria-labelledby="titulo-formulario"
+      v-model:titulo="titulo"
+      v-model:descricao="descricao"
+      :aberto="formularioAberto"
+      :enviando="enviando"
+      :erro="erroEnvio"
+      @enviar="enviarChamado"
+      @fechar="formularioAberto = false"
+    />
+
+    <p
+      v-if="sucessoEnvio"
+      role="status"
+      class="hd:my-4 hd:rounded-lg hd:bg-green-50 hd:p-3 hd:text-sm hd:text-green-800"
+    >
+      {{ sucessoEnvio }}
+    </p>
+
+    <h2 id="titulo-lista" class="hd:sr-only">
+      {{ tituloLista }}
+    </h2>
+
+    <div class="hd:mt-5 hd:flex hd:flex-wrap hd:items-center hd:gap-3">
+      <div class="hd:relative hd:w-full hd:sm:max-w-md">
+        <label for="busca-chamados" class="hd:sr-only">
+          Buscar por título ou protocolo
+        </label>
+
+        <Search
+          :size="20"
+          class="hd:pointer-events-none hd:absolute hd:top-1/2 hd:left-3 hd:-translate-y-1/2 hd:text-slate-500"
+          aria-hidden="true"
+        />
+
+        <input
+          id="busca-chamados"
+          v-model="busca"
+          type="search"
+          placeholder="Buscar por título ou protocolo"
+          class="hd:block hd:h-11 hd:w-full hd:rounded-lg hd:border hd:border-solid hd:border-slate-300 hd:bg-white hd:pr-3 hd:pl-10 hd:text-sm hd:text-titulo hd:placeholder:text-slate-500"
+        />
+      </div>
+
+      <div>
+        <label for="situacao-chamados" class="hd:sr-only">
+          Filtrar por situação
+        </label>
+
+        <select
+          id="situacao-chamados"
+          v-model="situacaoSelecionada"
+          class="hd:h-11 hd:rounded-lg hd:border hd:border-solid hd:border-slate-300 hd:bg-white hd:px-3 hd:text-sm hd:text-titulo"
+        >
+          <option value="">Todas as situações</option>
+          <option value="1">Aberto</option>
+          <option value="2">Em atendimento</option>
+          <option value="3">Aguardando funcionário</option>
+          <option value="4">Resolvido</option>
+          <option value="5">Cancelado</option>
+        </select>
+      </div>
+
+      <button
+        type="button"
+        :disabled="carregando"
+        aria-label="Atualizar lista"
+        title="Atualizar lista"
+        class="hd:ml-auto hd:flex hd:size-11 hd:cursor-pointer hd:items-center hd:justify-center hd:rounded-lg hd:border hd:border-solid hd:border-slate-300 hd:bg-white hd:p-0 hd:text-slate-600 hd:hover:bg-slate-50 hd:disabled:cursor-wait hd:disabled:opacity-50"
+        @click="carregarChamados"
       >
-      <h2 id="titulo-formulario">Abrir Chamado</h2>
+        <RefreshCw
+          :size="21"
+          :class="{ 'hd:animate-spin': carregando }"
+          aria-hidden="true"
+        />
+      </button>
+    </div>
 
-      <form @submit.prevent="enviarChamado">
-        <div class="campo">
-          <label for="titulo">Título do problema</label>
-          <input id="titulo"
-                 v-model="titulo"
-                 type="text"
-                 maxlength="100"
-                 required />
-        </div>
+    <p class="hd:mt-3 hd:mb-0 hd:text-xs hd:text-slate-500">
+      Busca, filtros e paginação se aplicam aos até 50 chamados recentes carregados.
+    </p>
 
-        <div class="campo">
-          <label for="descricao">Descrição</label>
-          <textarea id="descricao"
-                    v-model="descricao"
-                    rows="5"
-                    maxlength="2000"
-                    required></textarea>
-        </div>
+    <p
+      v-if="carregando"
+      role="status"
+      class="hd:py-6 hd:text-slate-600"
+    >
+      Carregando chamados...
+    </p>
 
-        <button type="submit" :disabled="enviando">
-          {{ enviando ? 'Enviando...' : 'Abrir chamado' }}
-        </button>
-      </form>
-      <p v-if="sucessoEnvio" role="status">
-        {{ sucessoEnvio }}
-      </p>
-      <p v-if="erroEnvio" role="alert">
-        {{ erroEnvio }}
-      </p>
-    </section>
-    <h2>{{ tituloLista}}</h2>
-    <p>Exibindo até 50 chamados, do maior número para o menor.</p>
-
-    <button type="button"
-            :disabled="carregando"
-            @click="carregarChamados">
-      Atualizar lista
-    </button>
-
-    <p v-if="carregando" role="status">Carregando chamados...</p>
-
-    <p v-else-if="erro" role="alert">
+    <p
+      v-else-if="erro"
+      role="alert"
+      class="hd:py-6 hd:text-red-700"
+    >
       {{ erro }}
     </p>
 
-    <p v-else-if="chamados.length === 0">
-      Nenhum chamado encontrado.
+    <p
+      v-else-if="chamadosFiltrados.length === 0"
+      role="status"
+      class="hd:py-6 hd:text-slate-600"
+    >
+      {{
+        chamados.length === 0
+          ? 'Nenhum chamado encontrado.'
+          : 'Nenhum chamado corresponde à busca ou à situação selecionada.'
+      }}
     </p>
 
-    <div v-else class="tabela-container">
-      <table>
-        <caption>
-          Chamados registrados
-        </caption>
-
-        <thead>
-          <tr>
-            <th scope="col">
-              {{ somenteMeus ? 'Número pessoal' : 'Protocolo geral' }}
-            </th>
-            <th scope="col">Título</th>
-            <th scope="col">Descrição</th>
-            <th scope="col">Situacao</th>
-            <th scope="col">Abertura</th>
-
-          </tr>
-        </thead>
-
-        <tbody>
-          <tr v-for="chamado in chamados" :key="chamado.id">
-            <td>
-              <RouterLink
-                 :to="{
-                   name: 'chamado-detalhes',
-                   params: { id: chamado.id },
-                   query: { visao: visaoAtual },
-                 }"
-                >
-                  {{ chamado.numeroExibicao }}
-              </RouterLink>
-            </td>
-            <td>{{ chamado.titulo }}</td>
-            <td>{{ chamado.descricao }}</td>
-            <td>{{ nomeSituacao(chamado.situacao) }}</td>
-            <td>{{ formatarData(chamado.dataAbertura) }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+   <TabelaChamados
+    v-else
+    :key="visaoAtual"
+    :chamados="chamadosFiltrados"
+    :visao="visaoAtual"
+   />
   </main>
 </template>
 
 <style scoped>
-  .pagina {
-    max-width: 1000px;
-    margin: 40px auto;
-    padding: 24px;
-    font-family: Arial, sans-serif;
-  }
+button {
+  cursor: pointer;
+}
 
-  button {
-    padding: 10px 16px;
-    cursor: pointer;
-  }
-
-    button:disabled {
-      cursor: wait;
-    }
-
-  .tabela-container {
-    margin-top: 24px;
-    overflow-x: auto;
-  }
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  caption {
-    margin-bottom: 12px;
-    text-align: left;
-  }
-
-  th,
-  td {
-    padding: 12px;
-    border: 1px solid #ccc;
-    text-align: left;
-    overflow-wrap: anywhere;
-  }
-
-  th {
-    background-color: #eee;
-    color: #222;
-  }
-
-  .campo {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-bottom: 16px;
-  }
-
-  input,
-  textarea {
-    padding: 10px;
-    border: 1px solid #aaa;
-    border-radius: 4px;
-    font-size: inherit;
-  }
-
-  textarea{
-    resize: vertical;
-  }
-
-  section {
-    margin-bottom: 32px;
-  }
-
-  .abas {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 24px;
-    border-bottom: 1px solid #ccc;
-    padding-bottom: 12px;
-  }
-
-  .abas button {
-  border: 1px solid #1c5778;
-  border-radius: 4px;
-  background: #fff;
-  color: #1c5778;
-  }
-
-  .abas button.ativa {
-    background: #1c5778;
-    color: #fff;
-  }
+button:disabled {
+  cursor: wait;
+}
 </style>

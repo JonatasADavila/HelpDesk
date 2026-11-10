@@ -1,36 +1,50 @@
-:root{
-   font-family: Arial, sans-serif;
-   color: #22313f;
-   background: #eef1f4;
+@layer theme, base, components, utilities;
 
-   --cor-menu: #22313f;
-   --cor-primaria: #1c5778;
-   --cor-fundo: #eef1f4;
+@import "tailwindcss/theme.css" layer(theme) prefix(hd);
+@import "tailwindcss/utilities.css" layer(utilities) prefix(hd);
+
+@theme inline {
+    --font-sans: Arial, sans-serif;
+    --color-marca: var(--cor-primaria);
+    --color-menu-suporte: var(--cor-menu);
+    --color-pagina: var(--cor-fundo);
+    --color-titulo: #0f172a;
+}
+
+:root{
+   --cor-menu: #203342;
+   --cor-primaria: #065dff;
+   --cor-fundo: #eef4fa;
    --cor-superficie: #fff;
    --cor-borda: #d5dde3;
 }
 
-*{
-   box-sizing: border-box;
-}
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
 
-body{
-   margin: 0;
-}
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    color: #22313f;
+    background: var(--cor-fundo);
+  }
 
-button,
-input,
-textarea {
-  font: inherit;
-}
+  button,
+  input,
+  textarea {
+    font: inherit;
+  }
 
-a {
-   color: var(--cor-primaria);
-}
+  a {
+    color: var(--cor-primaria);
+  }
 
-:focus-visible {
-   outline: 3px solid #2684c7;
-   outline-offset: 3px;
+  :focus-visible {
+    outline: 3px solid #2684c7;
+    outline-offset: 3px;
+  }
 }
 
 .estrutura .area-conteudo .pagina {
@@ -39,8 +53,4 @@ a {
    margin: 0 auto;
    padding: clamp(16px, 3vw, 36px);
    font-family: inherit;
-}
-
-.tabela-container table {
-	min-width: 680px;
 }

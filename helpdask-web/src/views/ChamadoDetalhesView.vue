@@ -1,10 +1,21 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import {
+  AlertCircle,
+  ArrowLeft,
+  Building2,
+  CalendarDays,
+  Flag,
+  LoaderCircle,
+  RefreshCw,
+  Ticket,
+  UserRound,
+} from 'lucide-vue-next'
 import { nomeSituacao } from '../utils/situacaoChamado'
 import { formatarData } from '../utils/formatarData'
-import { requisitarApi, SessaoExpiradaError} from '../services/api'
-import { resolverVisaoChamados} from '../services/permissoes'
+import { requisitarApi, SessaoExpiradaError } from '../services/api'
+import { resolverVisaoChamados } from '../services/permissoes'
 
 const rota = useRoute()
 const router = useRouter()
@@ -13,9 +24,60 @@ const chamado = ref(null)
 const carregando = ref(false)
 const erro = ref('')
 const naoEncontrado = ref(false)
+const tentativa = ref(0)
 
 const visaoAtual = computed(() =>
   resolverVisaoChamados(rota.query.visao),
+)
+
+const destinoLista = computed(() => ({
+  name: 'chamados',
+  query: { visao: visaoAtual.value },
+}))
+
+const rotuloNumero = computed(() =>
+  visaoAtual.value === 'meus' ? 'Nº pessoal' : 'Protocolo',
+)
+
+const prioridades = {
+  1: {
+    texto: 'Baixa',
+    classe: 'hd:bg-emerald-50 hd:text-emerald-700',
+  },
+  2: {
+    texto: 'Média',
+    classe: 'hd:bg-amber-50 hd:text-amber-800',
+  },
+  3: {
+    texto: 'Alta',
+    classe: 'hd:bg-orange-50 hd:text-orange-800',
+  },
+  4: {
+    texto: 'Crítica',
+    classe: 'hd:bg-rose-50 hd:text-rose-700',
+  },
+}
+
+const prioridade = computed(() =>
+  prioridades[chamado.value?.prioridade] ?? {
+    texto: chamado.value?.prioridade == null
+      ? 'A classificar'
+      : 'Não reconhecida',
+    classe: 'hd:bg-slate-100 hd:text-slate-600',
+  },
+)
+
+const coresSituacao = {
+  1: 'hd:bg-slate-100 hd:text-slate-700',
+  2: 'hd:bg-blue-100 hd:text-blue-700',
+  3: 'hd:bg-amber-100 hd:text-amber-800',
+  4: 'hd:bg-emerald-100 hd:text-emerald-800',
+  5: 'hd:bg-slate-100 hd:text-slate-600',
+}
+
+const corSituacao = computed(() =>
+  coresSituacao[chamado.value?.situacao] ??
+  'hd:bg-slate-100 hd:text-slate-600',
 )
 
 async function carregarChamado(id, visao, sinal) {
@@ -47,6 +109,11 @@ async function carregarChamado(id, visao, sinal) {
       return
     }
 
+    if (resposta.status === 403) {
+      erro.value = 'Sua conta não tem acesso a este chamado.'
+      return
+    }
+
     if (!resposta.ok) {
       throw new Error(`Falha na consulta: HTTP ${resposta.status}`)
     }
@@ -56,7 +123,7 @@ async function carregarChamado(id, visao, sinal) {
     if (!sinal.aborted) {
       chamado.value = dados
     }
-   } catch (falha) {
+  } catch (falha) {
     if (sinal.aborted) return
 
     if (falha instanceof SessaoExpiradaError) {
@@ -74,7 +141,7 @@ async function carregarChamado(id, visao, sinal) {
 }
 
 watch(
-  [() => rota.params.id, visaoAtual],
+  [() => rota.params.id, visaoAtual, tentativa],
   ([id, visao], anterior, aoLimpar) => {
     const controle = new AbortController()
 
@@ -86,57 +153,208 @@ watch(
 </script>
 
 <template>
-  <main class="pagina">
+  <main
+    class="hd:w-full hd:px-5 hd:py-7 hd:font-sans hd:sm:px-7 hd:lg:px-8"
+  >
     <RouterLink
-      :to="{
-        name: 'chamados',
-        query: { visao: visaoAtual }
-      }"
+      :to="destinoLista"
+      class="hd:mb-6 hd:inline-flex hd:items-center hd:gap-2 hd:text-sm hd:font-semibold hd:text-marca hd:no-underline hd:hover:underline"
     >
-      Voltar aos chamados
+      <ArrowLeft :size="19" aria-hidden="true" />
+      Voltar para chamados
     </RouterLink>
 
-    <h1>Detalhes do chamado</h1>
-
-    <p v-if="carregando" role="status">
+    <div
+      v-if="carregando"
+      role="status"
+      class="hd:flex hd:items-center hd:gap-3 hd:rounded-xl hd:border hd:border-solid hd:border-slate-200 hd:bg-white hd:p-6 hd:text-slate-600"
+    >
+      <LoaderCircle
+        :size="22"
+        class="hd:animate-spin hd:text-marca"
+        aria-hidden="true"
+      />
       Carregando chamado...
-    </p>
+    </div>
 
-    <p v-else-if="erro" role="alert">
-      {{ erro }}
-    </p>
+    <section
+      v-else-if="erro"
+      class="hd:rounded-xl hd:border hd:border-solid hd:border-slate-200 hd:bg-white hd:p-6"
+    >
+      <p
+        role="alert"
+        class="hd:m-0 hd:flex hd:items-center hd:gap-2 hd:text-red-700"
+      >
+        <AlertCircle :size="21" aria-hidden="true" />
+        {{ erro }}
+      </p>
 
-    <p v-else-if="naoEncontrado">
-      Chamado não encontrado.
-    </p>
+      <button
+        type="button"
+        class="hd:mt-4 hd:inline-flex hd:cursor-pointer hd:items-center hd:gap-2 hd:rounded-lg hd:border hd:border-solid hd:border-slate-300 hd:bg-white hd:px-4 hd:py-2 hd:text-sm hd:font-semibold hd:text-slate-700 hd:hover:bg-slate-50"
+        @click="tentativa++"
+      >
+        <RefreshCw :size="17" aria-hidden="true" />
+        Tentar novamente
+      </button>
+    </section>
+
+    <section
+      v-else-if="naoEncontrado"
+      class="hd:rounded-xl hd:border hd:border-solid hd:border-slate-200 hd:bg-white hd:p-6"
+    >
+      <h1 class="hd:m-0 hd:text-xl hd:font-bold hd:text-titulo">
+        Chamado não encontrado
+      </h1>
+
+      <p class="hd:mb-0 hd:mt-2 hd:text-sm hd:text-slate-600">
+        Volte para a lista para consultar os chamados disponíveis para sua conta.
+      </p>
+    </section>
 
     <article v-else-if="chamado">
-      <h2>
-        {{ visaoAtual === 'meus' ? 'Chamado nº' : 'Protocolo geral nº' }}
-        {{ chamado.numeroExibicao }}
-      </h2>
+      <header
+        class="hd:mb-6 hd:flex hd:flex-wrap hd:items-start hd:justify-between hd:gap-4"
+      >
+        <div class="hd:min-w-0 hd:flex-1">
+          <div class="hd:flex hd:flex-wrap hd:items-center hd:gap-3">
+            <h1
+              class="descricao hd:m-0 hd:text-3xl hd:leading-tight hd:font-bold hd:tracking-tight hd:text-titulo"
+            >
+              {{ chamado.titulo || 'Sem título' }}
+            </h1>
 
-      <h3>Título</h3>
-      <p>{{ chamado.titulo }}</p>
+            <span
+              class="hd:inline-flex hd:shrink-0 hd:items-center hd:gap-2 hd:rounded-full hd:px-3 hd:py-1.5 hd:text-sm hd:font-semibold"
+              :class="prioridade.classe"
+            >
+              <Flag :size="16" aria-hidden="true" />
+              {{ prioridade.texto }}
+            </span>
+          </div>
 
-      <h3>Descrição</h3>
-      <p class="descricao">{{ chamado.descricao }}</p>
-      <h3>Situação</h3>
-      <p>{{ nomeSituacao(chamado.situacao) }}</p>
-      <h3>Data de abertura</h3>
-      <p>{{ formatarData(chamado.dataAbertura) }}</p>
+          <p class="hd:mb-0 hd:mt-3 hd:text-sm hd:leading-6 hd:text-slate-600">
+            {{ rotuloNumero }} #{{ chamado.numeroExibicao }}
+
+            <span class="hd:mx-2" aria-hidden="true">·</span>
+
+            Aberto em {{ formatarData(chamado.dataAbertura) }}
+          </p>
+        </div>
+
+        <span
+          class="hd:inline-flex hd:max-w-full hd:items-center hd:gap-2 hd:rounded-lg hd:px-4 hd:py-2.5 hd:text-sm hd:font-semibold"
+          :class="corSituacao"
+        >
+          <span
+            class="hd:size-2 hd:shrink-0 hd:rounded-full hd:bg-current"
+            aria-hidden="true"
+          ></span>
+
+          {{ nomeSituacao(chamado.situacao) }}
+        </span>
+      </header>
+
+      <div
+        class="hd:grid hd:grid-cols-1 hd:items-start hd:gap-5 hd:lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]"
+      >
+        <section
+          aria-labelledby="titulo-descricao"
+          class="hd:min-w-0 hd:rounded-xl hd:border hd:border-solid hd:border-slate-200 hd:bg-white hd:p-6 hd:shadow-sm"
+        >
+          <h2
+            id="titulo-descricao"
+            class="hd:m-0 hd:text-xl hd:font-bold hd:text-titulo"
+          >
+            Descrição
+          </h2>
+
+          <p class="descricao hd:mb-0 hd:mt-4 hd:text-sm hd:leading-7 hd:text-slate-700">
+            {{ chamado.descricao || 'Nenhuma descrição informada.' }}
+          </p>
+        </section>
+
+        <aside
+          aria-labelledby="titulo-informacoes"
+          class="hd:min-w-0 hd:rounded-xl hd:border hd:border-solid hd:border-slate-200 hd:bg-white hd:p-6 hd:shadow-sm"
+        >
+          <h2
+            id="titulo-informacoes"
+            class="hd:m-0 hd:text-xl hd:font-bold hd:text-titulo"
+          >
+            Informações do chamado
+          </h2>
+
+          <dl class="hd:m-0 hd:mt-2">
+            <div
+              class="hd:border-0 hd:border-b hd:border-solid hd:border-slate-100 hd:py-4"
+            >
+              <dt
+                class="hd:flex hd:items-center hd:gap-2 hd:text-xs hd:font-semibold hd:text-slate-500"
+              >
+                <UserRound :size="17" aria-hidden="true" />
+                Solicitante
+              </dt>
+
+              <dd
+                class="descricao hd:m-0 hd:mt-2 hd:text-sm hd:font-medium hd:text-titulo"
+              >
+                {{ chamado.solicitanteNome || 'Não identificado' }}
+              </dd>
+            </div>
+
+            <div
+              class="hd:border-0 hd:border-b hd:border-solid hd:border-slate-100 hd:py-4"
+            >
+              <dt
+                class="hd:flex hd:items-center hd:gap-2 hd:text-xs hd:font-semibold hd:text-slate-500"
+              >
+                <Building2 :size="17" aria-hidden="true" />
+                Setor
+              </dt>
+
+              <dd
+                class="descricao hd:m-0 hd:mt-2 hd:text-sm hd:font-medium hd:text-titulo"
+              >
+                {{ chamado.setorNome || 'Não informado' }}
+              </dd>
+            </div>
+
+            <div
+              class="hd:border-0 hd:border-b hd:border-solid hd:border-slate-100 hd:py-4"
+            >
+              <dt
+                class="hd:flex hd:items-center hd:gap-2 hd:text-xs hd:font-semibold hd:text-slate-500"
+              >
+                <CalendarDays :size="17" aria-hidden="true" />
+                Data de abertura
+              </dt>
+
+              <dd class="hd:m-0 hd:mt-2 hd:text-sm hd:font-medium hd:text-titulo">
+                {{ formatarData(chamado.dataAbertura) }}
+              </dd>
+            </div>
+
+            <div class="hd:pt-4">
+              <dt
+                class="hd:flex hd:items-center hd:gap-2 hd:text-xs hd:font-semibold hd:text-slate-500"
+              >
+                <Ticket :size="17" aria-hidden="true" />
+                {{ rotuloNumero }}
+              </dt>
+
+              <dd class="hd:m-0 hd:mt-2 hd:text-sm hd:font-semibold hd:text-marca">
+                #{{ chamado.numeroExibicao }}
+              </dd>
+            </div>
+          </dl>
+        </aside>
+      </div>
     </article>
   </main>
 </template>
 
 <style scoped>
-.pagina {
-  max-width: 1000px;
-  margin: 40px auto;
-  padding: 24px;
-  font-family: Arial, sans-serif;
-}
-
 .descricao {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

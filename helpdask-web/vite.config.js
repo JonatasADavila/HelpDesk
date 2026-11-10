@@ -6,12 +6,15 @@ import process from 'node:process'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
+import tailwindcss from '@tailwindcss/vite'
+
 
 export default defineConfig(({ command }) => {
   const config = {
     plugins: [
       vue(),
       vueDevTools(),
+      tailwindcss(),
     ],
 
     resolve: {

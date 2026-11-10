@@ -12,7 +12,11 @@ namespace HelpDask.Data
         }
 
         public DbSet<Chamado> Chamados { get; set; }
+
         public DbSet<ContadorChamados> ContadoresChamados { get; set; }
+
+        public DbSet<Setor> Setores { get; set; }
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
@@ -43,6 +47,23 @@ namespace HelpDask.Data
                     chamado.NumeroPessoal
                 })
                 .IsUnique();
+
+            builder.Entity<Setor>()
+                .Property(setor => setor.Nome)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            builder.Entity<Usuario>()
+                .HasOne(usuario => usuario.Setor)
+                .WithMany()
+                .HasForeignKey(usuario => usuario.SetorId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<Chamado>()
+                .HasOne(chamado => chamado.Setor)
+                .WithMany()
+                .HasForeignKey(chamado => chamado.SetorId)
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

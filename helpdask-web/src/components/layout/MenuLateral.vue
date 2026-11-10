@@ -1,162 +1,144 @@
 <script setup>
-  import { computed, ref } from 'vue'
-  import { RouterLink, useRoute } from 'vue-router'
-  import {
-    podeAbrirChamados,
-    podeVerTodosOsChamados,
-    resolverVisaoChamados,
-  } from '../../services/permissoes'
+import { computed, ref } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import { ChevronDown, Headset, Ticket } from 'lucide-vue-next'
+import {
+  podeAbrirChamados,
+  podeVerTodosOsChamados,
+  resolverVisaoChamados,
+} from '../../services/permissoes'
+import { obterIniciais } from '../../utils/iniciais'
 
-  const emitir = defineEmits(['navegar'])
-  const rota = useRoute()
-  const grupoAberto = ref(true)
+const props = defineProps({
+  nomeUsuario: {
+    type: String,
+    required: true,
+  },
+})
 
-  const mostrarChamados = computed(
-    () => podeVerTodosOsChamados.value || podeAbrirChamados.value,
-  )
+const emitir = defineEmits(['navegar'])
+const rota = useRoute()
+const grupoAberto = ref(true)
 
-  const destinoChamados = computed(() => ({
-    name: 'chamados',
-    query: {
-        visao: resolverVisaoChamados(rota.query.visao),
-    },
-  }))
+const iniciais = computed(() => obterIniciais(props.nomeUsuario))
 
-  const estaEmChamados = computed(() =>
-    ['chamados', 'chamado-detalhes'].includes(rota.name),
-  )
+const mostrarChamados = computed(
+  () => podeVerTodosOsChamados.value || podeAbrirChamados.value,
+)
+
+const destinoChamados = computed(() => ({
+  name: 'chamados',
+  query: {
+    visao: resolverVisaoChamados(rota.query.visao),
+  },
+}))
+
+const estaEmChamados = computed(() =>
+  ['chamados', 'chamado-detalhes'].includes(rota.name),
+)
 </script>
-
 <template>
-  <aside class="menu-lateral">
-    <div class="identidade">
-      Portal HelpDesk
-    </div>
+  <aside class="hd:flex hd:h-full hd:flex-col hd:bg-menu-suporte hd:font-sans hd:text-white">
+    <RouterLink
+      :to="destinoChamados"
+      class="hd:flex hd:items-center hd:gap-3 hd:px-6 hd:py-6 hd:text-white hd:no-underline"
+      @click="emitir('navegar')"
+    >
+      <span
+        class="hd:flex hd:size-11 hd:shrink-0 hd:items-center hd:justify-center
+               hd:rounded-xl hd:bg-marca hd:text-3xl hd:font-bold hd:text-white"
+        aria-hidden="true"
+      >
+        H
+      </span>
 
-    <nav aria-label="Navegação Principal">
-      <div v-if="mostrarChamados" class="grupo">
+      <span>
+        <span class="hd:block hd:text-2xl hd:font-bold hd:leading-tight">
+          HelpDesk
+        </span>
+
+        <span class="hd:block hd:mt-1 hd:text-sm hd:text-slate-300">
+          Portal de suporte
+        </span>
+      </span>
+    </RouterLink>
+
+    <nav
+      aria-label="Navegação principal"
+      class="hd:flex-1 hd:px-3 hd:py-5"
+    >
+      <div v-if="mostrarChamados">
         <button
           type="button"
-          class="botao-grupo"
+          class="hd:flex hd:w-full hd:cursor-pointer hd:items-center hd:gap-3
+                 hd:rounded-lg hd:border-0 hd:bg-transparent hd:px-4 hd:py-3
+                 hd:text-left hd:text-sm hd:font-semibold hd:text-slate-200
+                 hd:transition-colors hd:hover:bg-white/5"
           :aria-expanded="grupoAberto"
           aria-controls="funcoes-helpdesk"
           @click="grupoAberto = !grupoAberto"
         >
-          <span
-             class="indicador"
-             :class="{ aberto: grupoAberto }"
-             aria-hidden="true"
-          >
-            ▸
-          </span>
+          <Headset :size="20" aria-hidden="true" />
 
-          <span>HelpDesk</span>
+          <span class="hd:flex-1">HelpDesk</span>
+
+          <ChevronDown
+            :size="16"
+            class="hd:transition-transform"
+            :class="{ 'hd:-rotate-90': !grupoAberto }"
+            aria-hidden="true"
+          />
         </button>
 
         <ul
           id="funcoes-helpdesk"
           v-show="grupoAberto"
-          class="submenu"
+          role="list"
+          class="hd:m-0 hd:mt-2 hd:list-none hd:space-y-1 hd:p-0 hd:pl-4"
         >
           <li>
             <RouterLink
               :to="destinoChamados"
-              :class="{ selecionado: estaEmChamados }"
+              class="hd:relative hd:flex hd:items-center hd:gap-3 hd:rounded-xl
+                     hd:px-4 hd:py-3 hd:text-sm hd:no-underline hd:transition-colors"
+              :class="
+                estaEmChamados
+                  ? 'hd:bg-white/15 hd:text-white'
+                  : 'hd:text-slate-300 hd:hover:bg-white/5 hd:hover:text-white'
+              "
               @click="emitir('navegar')"
             >
-              Chamados
+              <span
+                v-if="estaEmChamados"
+                class="hd:absolute hd:inset-y-2 hd:left-0 hd:w-1 hd:rounded-full hd:bg-marca"
+                aria-hidden="true"
+              />
+
+              <Ticket :size="21" aria-hidden="true" />
+
+              <span class="hd:font-semibold">Chamados</span>
             </RouterLink>
           </li>
         </ul>
       </div>
     </nav>
+
+    <div class="hd:flex hd:items-center hd:gap-3 hd:border-0 hd:border-t
+                hd:border-solid hd:border-white/15 hd:px-5 hd:py-5">
+      <span
+        class="hd:flex hd:size-10 hd:shrink-0 hd:items-center hd:justify-center
+               hd:rounded-full hd:bg-marca hd:text-sm hd:font-bold hd:text-white"
+        aria-hidden="true"
+      >
+        {{ iniciais }}
+      </span>
+
+      <span
+        class="hd:min-w-0 hd:flex-1 hd:truncate hd:text-sm hd:font-semibold hd:text-white"
+        :title="nomeUsuario"
+      >
+        {{ nomeUsuario }}
+      </span>
+    </div>
   </aside>
 </template>
-
-<style scoped>
-.menu-lateral {
-  background: var(--cor-menu);
-  color: #fff;
-}
-
-.identidade {
-  display: flex;
-  align-items: center;
-  min-height: 76px;
-  padding: 20px 24px;
-  border-bottom: 1px solid rgb(255 255 255 / 12%);
-  font-size: 18px;
-}
-
-nav {
-  padding: 20px 12px;
-}
-
-.botao-grupo {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding: 14px 12px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  font-weight: 700;
-  cursor: pointer;
-  gap: 12px;
-}
-
-.botao-grupo:hover {
-  background: rgb(255 255 255 / 8%);
-}
-
-.indicador {
-  display: inline-block;
-  transition: transform 150ms;
-}
-
-.indicador.aberto {
-  transform: rotate(90deg);
-}
-
-.submenu {
-  margin: 0 0 0 20px;
-  padding: 4px 0 4px 14px;
-  border-left: 1px solid #8294a4;
-  list-style: none;
-}
-
-.submenu li {
-  position: relative;
-}
-
-.submenu li::before {
-  position: absolute;
-  top: 50%;
-  left: -14px;
-  width: 12px;
-  height: 1px;
-  background: #8294a4;
-  content: '';
-}
-
-.submenu a {
-  display: block;
-  margin-left: 4px;
-  padding: 12px;
-  border-radius: 4px;
-  color: #dce6ef;
-  text-decoration: none;
-}
-
-.submenu a:hover,
-.submenu a.selecionado {
-  background: rgb(255 255 255 / 10%);
-  color: #fff;
-}
-
-.submenu a.selecionado {
-  font-weight: 700;
-}
-</style>

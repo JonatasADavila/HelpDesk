@@ -12,9 +12,16 @@
 
         public SituacaoChamado Situacao { get; set; } = SituacaoChamado.Aberto;
 
+        public PrioridadeChamado? Prioridade { get; set; }
+
         public DateTimeOffset? DataAbertura { get; set; }
 
         public String? SolicitanteId { get; set; }
+
         public Usuario? Solicitante { get; set; }
+
+        public int? SetorId { get; set; }
+
+        public Setor? Setor { get; set; }
     }
 }

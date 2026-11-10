@@ -40,6 +40,12 @@ namespace HelpDask.Migrations
                     b.Property<int?>("NumeroPessoal")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("Prioridade")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("SetorId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("Situacao")
                         .HasColumnType("integer");
 
@@ -51,6 +57,8 @@ namespace HelpDask.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SetorId");
 
                     b.HasIndex("SolicitanteId", "NumeroPessoal")
                         .IsUnique();
@@ -73,6 +81,24 @@ namespace HelpDask.Migrations
                     b.HasKey("SolicitanteId");
 
                     b.ToTable("ContadoresChamados");
+                });
+
+            modelBuilder.Entity("HelpDask.Models.Setor", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Setores");
                 });
 
             modelBuilder.Entity("HelpDask.Models.Usuario", b =>
@@ -124,6 +150,9 @@ namespace HelpDask.Migrations
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
 
+                    b.Property<int?>("SetorId")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("boolean");
 
@@ -139,6 +168,8 @@ namespace HelpDask.Migrations
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
+
+                    b.HasIndex("SetorId");
 
                     b.ToTable("AspNetUsers", (string)null);
                 });
@@ -277,10 +308,17 @@ namespace HelpDask.Migrations
 
             modelBuilder.Entity("HelpDask.Models.Chamado", b =>
                 {
+                    b.HasOne("HelpDask.Models.Setor", "Setor")
+                        .WithMany()
+                        .HasForeignKey("SetorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HelpDask.Models.Usuario", "Solicitante")
                         .WithMany()
                         .HasForeignKey("SolicitanteId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Setor");
 
                     b.Navigation("Solicitante");
                 });
@@ -292,6 +330,16 @@ namespace HelpDask.Migrations
                         .HasForeignKey("SolicitanteId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("HelpDask.Models.Usuario", b =>
+                {
+                    b.HasOne("HelpDask.Models.Setor", "Setor")
+                        .WithMany()
+                        .HasForeignKey("SetorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Setor");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>

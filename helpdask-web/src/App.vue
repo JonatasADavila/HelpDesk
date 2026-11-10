@@ -58,6 +58,7 @@ async function sair() {
       id="menu-lateral"
       v-show="menuAberto"
       class="area-menu"
+      :nome-usuario="usuarioAtual.nomeCompleto"
       @navegar="fecharMenuEmTelaPequena"
     />
 
@@ -90,7 +91,7 @@ async function sair() {
 <style scoped>
 .estrutura {
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr);
+  grid-template-columns: 270px minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   grid-template-areas:
     'menu cabecalho'

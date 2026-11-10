@@ -1,7 +1,23 @@
 <script setup>
-import { RouterLink } from 'vue-router'
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  LogOut,
+  Menu,
+} from 'lucide-vue-next'
+import { resolverVisaoChamados } from '../../services/permissoes'
+import { obterIniciais } from '../../utils/iniciais'
 
-defineProps({
+const props = defineProps({
   nomeUsuario: {
     type: String,
     required: true,
@@ -17,113 +33,171 @@ defineProps({
 })
 
 const emitir = defineEmits(['alternar-menu', 'sair'])
+
+const rota = useRoute()
+const menuUsuario = ref(null)
+
+const iniciais = computed(() => obterIniciais(props.nomeUsuario))
+
+const estaNosDetalhes = computed(
+  () => rota.name === 'chamado-detalhes',
+)
+
+const destinoChamados = computed(() => ({
+  name: 'chamados',
+  query: {
+    visao: resolverVisaoChamados(rota.query.visao),
+  },
+}))
+
+function fecharMenuUsuario(devolverFoco = false) {
+  const elemento = menuUsuario.value
+
+  if (!elemento) return
+
+  elemento.open = false
+
+  if (devolverFoco) {
+    elemento.querySelector('summary')?.focus()
+  }
+}
+
+function aoClicarFora(evento) {
+  if (!menuUsuario.value?.contains(evento.target)) {
+    fecharMenuUsuario()
+  }
+}
+
+function solicitarSaida() {
+  fecharMenuUsuario()
+  emitir('sair')
+}
+
+watch(
+  () => rota.fullPath,
+  () => fecharMenuUsuario(),
+)
+
+onMounted(() => {
+  document.addEventListener('click', aoClicarFora)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', aoClicarFora)
+})
 </script>
 
 <template>
-  <header class="cabecalho">
+  <header
+    class="hd:flex hd:min-h-[76px] hd:items-center hd:gap-4 hd:border-0 hd:border-b hd:border-solid hd:border-slate-200 hd:bg-white hd:px-5 hd:font-sans"
+  >
     <button
       type="button"
-      class="alternar-menu"
+      class="hd:flex hd:size-9 hd:shrink-0 hd:items-center hd:justify-center hd:rounded-full hd:border hd:border-solid hd:border-slate-200 hd:bg-white hd:p-0 hd:text-slate-600 hd:transition-colors hd:hover:bg-slate-100"
       :aria-label="menuAberto ? 'Recolher menu' : 'Abrir menu'"
       :aria-expanded="menuAberto"
       aria-controls="menu-lateral"
       @click="emitir('alternar-menu')"
     >
-      <span aria-hidden="true">
-        {{ menuAberto ? '‹' : '☰' }}
-      </span>
+      <ChevronLeft
+        v-if="menuAberto"
+        :size="20"
+        aria-hidden="true"
+      />
+
+      <Menu v-else :size="20" aria-hidden="true" />
     </button>
 
-    <RouterLink :to="{ name: 'chamados'}" class="marca">
-      HelpDesk
-    </RouterLink>
-
-    <span class="nome-usuario" :title="nomeUsuario">
-      {{ nomeUsuario }}
-    </span>
-
-    <button
-      type="button"
-      class="sair"
-      :disabled="saindo"
-      @click="emitir('sair')"
+    <nav
+      aria-label="Caminho de navegação"
+      class="hd:flex hd:min-w-0 hd:flex-1 hd:items-center hd:gap-2 hd:text-sm hd:sm:gap-3 hd:sm:text-base"
     >
-      {{ saindo ? 'Saindo...' : 'Sair da conta' }}
-    </button>
+      <RouterLink
+        :to="destinoChamados"
+        class="hd:shrink-0 hd:font-bold hd:text-marca hd:no-underline"
+      >
+        HelpDesk
+      </RouterLink>
+
+      <ChevronRight
+        :size="16"
+        class="hd:shrink-0 hd:text-slate-400"
+        aria-hidden="true"
+      />
+
+      <RouterLink
+        :to="destinoChamados"
+        class="hd:truncate hd:font-semibold hd:text-titulo hd:no-underline"
+      >
+        Chamados
+      </RouterLink>
+
+      <template v-if="estaNosDetalhes">
+        <ChevronRight
+          :size="16"
+          class="hd:shrink-0 hd:text-slate-400"
+          aria-hidden="true"
+        />
+
+        <span
+          aria-current="page"
+          class="hd:truncate hd:text-slate-500"
+        >
+          Detalhes
+        </span>
+      </template>
+    </nav>
+
+    <details
+      ref="menuUsuario"
+      class="hd:relative hd:shrink-0"
+      @keydown.esc.prevent.stop="fecharMenuUsuario(true)"
+    >
+      <summary
+        class="hd:flex hd:cursor-pointer hd:list-none hd:items-center hd:gap-2 hd:rounded-full hd:p-1"
+        :aria-label="'Opções da conta de ' + nomeUsuario"
+      >
+        <span
+          class="hd:flex hd:size-10 hd:items-center hd:justify-center hd:rounded-full hd:bg-marca hd:text-sm hd:font-bold hd:text-white"
+          aria-hidden="true"
+        >
+          {{ iniciais }}
+        </span>
+
+        <ChevronDown
+          :size="18"
+          class="hd:text-slate-600"
+          aria-hidden="true"
+        />
+      </summary>
+
+      <div
+        class="hd:absolute hd:right-0 hd:top-full hd:z-30 hd:mt-3 hd:w-64 hd:rounded-xl hd:border hd:border-solid hd:border-slate-200 hd:bg-white hd:p-2 hd:shadow-lg"
+      >
+        <div class="hd:px-3 hd:py-3">
+          <p class="hd:m-0 hd:text-xs hd:text-slate-500">
+            Conta conectada
+          </p>
+
+          <p
+            class="hd:m-0 hd:mt-1 hd:truncate hd:text-sm hd:font-semibold hd:text-titulo"
+            :title="nomeUsuario"
+          >
+            {{ nomeUsuario }}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          class="hd:flex hd:w-full hd:items-center hd:gap-3 hd:rounded-lg hd:border-0 hd:bg-white hd:px-3 hd:py-3 hd:text-left hd:text-sm hd:text-red-700 hd:transition-colors hd:hover:bg-red-50 hd:disabled:cursor-wait hd:disabled:opacity-60"
+          :disabled="saindo"
+          @click="solicitarSaida"
+        >
+          <LogOut :size="18" aria-hidden="true" />
+
+          {{ saindo ? 'Saindo...' : 'Sair da conta' }}
+        </button>
+      </div>
+    </details>
   </header>
 </template>
-
-<style scoped>
-  .cabecalho {
-   display: flex;
-   align-items: center;
-   flex-wrap: wrap;
-   gap: 16px;
-   min-height: 76px;
-   padding: 16px 24px;
-   border-bottom: 1px solid var(--cor-borda);
-   background: var(--cor-superficie);
-}
-
-.alternar-menu {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--cor-borda);
-  border-radius: 50%;
-  background: #fff;
-  color: var(--cor-primaria);
-  font-size: 24px;
-  cursor: pointer;
-}
-
-.marca {
-  color: var(--cor-primaria);
-  font-size: 22px;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.nome-usuario {
-  overflow: hidden;
-  max-width: 35vw;
-  margin-left: auto;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sair {
-  padding: 9px 14px;
-  border: 1px solid var(--cor-borda);
-  border-radius: 6px;
-  background: #fff;
-  color: var(--cor-menu);
-  cursor: pointer;
-}
-
-.sair:disabled {
-  opacity: 0.5;
-  cursor: wait;
-}
-
-@media (max-width: 600px) {
-  .cabecalho {
-    gap: 12px;
-    padding: 12px 16px;
-  }
-
-  .sair {
-    margin-left: auto;
-  }
-
-  .nome-usuario {
-    order: 4;
-    width: 100%;
-    max-width: none;
-    margin-left: 0;
-    font-size: 14px;
-  }
-}
-</style>

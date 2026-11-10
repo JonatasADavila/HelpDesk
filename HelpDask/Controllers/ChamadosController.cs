@@ -78,6 +78,13 @@ namespace HelpDask.Controllers
                 {
                     chamado.Id,
                     chamado.NumeroPessoal,
+                    SolicitanteNome = chamado.Solicitante != null
+                        ? chamado.Solicitante.NomeCompleto
+                        : null,
+                    SetorNome = chamado.Setor != null
+                        ? chamado.Setor.Nome
+                        : null,
+                    chamado.Prioridade,
                     NumeroExibicao = exibirProtocoloGeral
                         ? chamado.Id
                         : chamado.NumeroPessoal,
@@ -111,9 +118,20 @@ namespace HelpDask.Controllers
                 {
                     chamado.Id,
                     chamado.NumeroPessoal,
+
+                    SolicitanteNome = chamado.Solicitante != null
+                        ? chamado.Solicitante.NomeCompleto
+                        : null,
+
+                    SetorNome = chamado.Setor != null
+                        ? chamado.Setor.Nome
+                        :null,
+                    chamado.Prioridade,
+
                     NumeroExibicao = exibirProtocoloGeral
                         ? chamado.Id
                         : chamado.NumeroPessoal,
+
                     chamado.Titulo,
                     chamado.Descricao,
                     chamado.Situacao,

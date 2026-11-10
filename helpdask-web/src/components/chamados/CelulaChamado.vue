@@ -1,0 +1,135 @@
+<script setup>
+import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronsUp,
+  Circle,
+  Equal,
+  Minus,
+  Pause,
+  Play,
+  X,
+} from 'lucide-vue-next'
+import { nomeSituacao } from '../../utils/situacaoChamado'
+
+const props = defineProps({
+  params: {
+    type: Object,
+    required: true,
+  },
+})
+
+const chamado = computed(() => props.params.data)
+const tipo = computed(() => props.params.colDef.context?.tipo)
+const visao = computed(() => props.params.context?.visao ?? 'todos')
+
+const destino = computed(() => ({
+  name: 'chamado-detalhes',
+  params: { id: chamado.value?.id },
+  query: { visao: visao.value },
+}))
+
+const situacoes = {
+  1: {
+    classe: 'hd:bg-slate-100 hd:text-slate-700',
+    icone: Circle,
+  },
+  2: {
+    classe: 'hd:bg-blue-100 hd:text-blue-700',
+    icone: Play,
+  },
+  3: {
+    classe: 'hd:bg-amber-100 hd:text-amber-800',
+    icone: Pause,
+  },
+  4: {
+    classe: 'hd:bg-emerald-100 hd:text-emerald-800',
+    icone: Check,
+  },
+  5: {
+    classe: 'hd:bg-slate-100 hd:text-slate-600',
+    icone: X,
+  },
+}
+
+const prioridades = {
+  1: {
+    texto: 'Baixa',
+    classe: 'hd:bg-emerald-50 hd:text-emerald-700',
+    icone: ArrowDown,
+  },
+  2: {
+    texto: 'Média',
+    classe: 'hd:bg-amber-50 hd:text-amber-800',
+    icone: Equal,
+  },
+  3: {
+    texto: 'Alta',
+    classe: 'hd:bg-orange-50 hd:text-orange-800',
+    icone: ArrowUp,
+  },
+  4: {
+    texto: 'Crítica',
+    classe: 'hd:bg-rose-50 hd:text-rose-700',
+    icone: ChevronsUp,
+  },
+}
+
+const etiqueta = computed(() => {
+  if (tipo.value === 'situacao') {
+    return {
+      texto: nomeSituacao(chamado.value?.situacao),
+      ...(situacoes[chamado.value?.situacao] ?? {
+        classe: 'hd:bg-slate-100 hd:text-slate-600',
+        icone: Circle,
+      }),
+    }
+  }
+
+  return prioridades[chamado.value?.prioridade] ?? {
+    texto: chamado.value?.prioridade == null
+      ? 'A classificar'
+      : 'Não reconhecida',
+    classe: 'hd:bg-slate-50 hd:text-slate-500',
+    icone: Minus,
+  }
+})
+</script>
+
+<template>
+  <RouterLink
+    v-if="tipo === 'chamado' && chamado"
+    :to="destino"
+    :title="chamado.titulo"
+    class="hd:flex hd:h-full hd:w-full hd:min-w-0 hd:flex-col hd:justify-center hd:gap-1 hd:no-underline"
+    @click.stop
+  >
+    <span class="hd:text-xs hd:leading-4 hd:font-semibold hd:text-marca">
+      {{ visao === 'meus' ? 'Nº pessoal' : 'Protocolo' }} #{{ chamado.numeroExibicao }}
+    </span>
+
+    <span
+      class="hd:block hd:truncate hd:text-sm hd:leading-5 hd:font-semibold hd:text-titulo hd:hover:text-marca"
+    >
+      {{ chamado.titulo || 'Sem título' }}
+    </span>
+  </RouterLink>
+
+  <span
+    v-else-if="tipo === 'situacao' || tipo === 'prioridade'"
+    class="hd:inline-flex hd:max-w-full hd:items-center hd:gap-2 hd:rounded-md hd:px-2.5 hd:py-1 hd:text-xs hd:leading-5 hd:font-semibold hd:whitespace-nowrap"
+    :class="etiqueta.classe"
+  >
+    <component
+      :is="etiqueta.icone"
+      :size="15"
+      class="hd:shrink-0"
+      aria-hidden="true"
+    />
+
+    <span class="hd:truncate">{{ etiqueta.texto }}</span>
+  </span>
+</template>

@@ -39,6 +39,20 @@ namespace HelpDask.Services
                     var banco = escopo.ServiceProvider
                         .GetRequiredService<HelpDaskContext>();
 
+                    var solicitante = await banco.Users
+                        .Where(usuario => usuario.Id == solicitanteId)
+                        .Select(usuario => new
+                        {
+                            usuario.SetorId
+                        })
+                        .SingleOrDefaultAsync(cancellationToken);
+
+                    if(solicitante is null)
+                    {
+                        throw new InvalidOperationException(
+                            "O solicitante do chamado não foi encontrado.");
+                    }
+
                     var contador = await banco.ContadoresChamados
                         .SingleOrDefaultAsync(
                             item => item.SolicitanteId == solicitanteId,
@@ -62,6 +76,7 @@ namespace HelpDask.Services
                     var chamado = new Chamado
                     {
                         SolicitanteId = solicitanteId,
+                        SetorId = solicitante.SetorId,
                         NumeroPessoal = contador.UltimoNumero,
                         Titulo = titulo.Trim(),
                         Descricao = descricao.Trim(),
