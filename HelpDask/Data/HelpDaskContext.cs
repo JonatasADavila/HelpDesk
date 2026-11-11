@@ -27,6 +27,12 @@ namespace HelpDask.Data
                 .HasForeignKey(chamado => chamado.SolicitanteId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            builder.Entity<Chamado>()
+                .HasOne(chamado => chamado.Responsavel)
+                .WithMany()
+                .HasForeignKey(chamado => chamado.ResponsavelId)
+                .OnDelete(DeleteBehavior.Restrict);
+
             builder.Entity<ContadorChamados>()
                 .HasKey(contador => contador.SolicitanteId);
 

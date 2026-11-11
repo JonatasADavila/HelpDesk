@@ -178,6 +178,19 @@ const colunas = computed(() => [
     tooltip: (p) => nomePrioridade(p.value),
   },
   {
+    field: 'responsavelNome',
+    headerName: 'Responsável',
+    minWidth: 190,
+    flex: 1.2,
+    cellClass: 'celula-personalizada',
+    cellRenderer: renderizador,
+    context: { tipo: 'responsavel' },
+    valueGetter: (p) =>
+      p.data?.responsavelNome?.trim() ||
+      (p.data?.possuiResponsavel ? 'Nome não informado' : 'Não atribuído'),
+    tooltip: (p) => p.valeu ?? '',
+  },
+  {
     field: 'dataAbertura',
     headerName: 'Abertura',
     minWidth: 165,
@@ -189,9 +202,9 @@ const colunas = computed(() => [
   {
     colId: 'detalhes',
     headerName: 'Detalhes',
-    width: 76,
-    minWidth: 76,
-    maxWidth: 76,
+    width: 90,
+    minWidth: 90,
+    maxWidth: 90,
     flex: 0,
     pinned: 'right',
     sortable: false,

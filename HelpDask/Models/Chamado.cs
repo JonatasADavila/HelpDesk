@@ -16,9 +16,15 @@
 
         public DateTimeOffset? DataAbertura { get; set; }
 
+        public DateTimeOffset? DataResolucao { get; set; }
+
         public String? SolicitanteId { get; set; }
 
         public Usuario? Solicitante { get; set; }
+
+        public string? ResponsavelId { get; set; }
+
+        public Usuario? Responsavel { get; set; }
 
         public int? SetorId { get; set; }
 

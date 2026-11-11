@@ -3,7 +3,7 @@ const nomesSituacoes = {
   2: 'Em atendimento',
   3: 'Aguardando funcionário',
   4: 'Resolvido',
-  5: 'Cancelado',
+  5: 'Fechado',
 }
 
 export function nomeSituacao(valor) {

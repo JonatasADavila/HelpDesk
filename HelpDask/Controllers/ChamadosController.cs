@@ -1,13 +1,13 @@
-using HelpDask.Data;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 using HelpDask.Contracts;
+using HelpDask.Data;
+using HelpDask.Migrations;
 using HelpDask.Models;
 using HelpDask.Security;
-using Microsoft.AspNetCore.Authorization;
-using System.Security.Claims;
 using HelpDask.Services;
-using Microsoft.IdentityModel.Tokens;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace HelpDask.Controllers
 {
@@ -39,7 +39,6 @@ namespace HelpDask.Controllers
         private IQueryable<Chamado> ChamadosVisiveis(
             bool somenteMeus = false)
         {
-
             var consulta = _context.Chamados.AsNoTracking();
 
             if (!somenteMeus && ExibirProtocoloGeral())
@@ -50,13 +49,13 @@ namespace HelpDask.Controllers
             var solicitanteId = User.FindFirstValue(
                 ClaimTypes.NameIdentifier);
 
-           if (string.IsNullOrWhiteSpace(solicitanteId))
+            if (string.IsNullOrWhiteSpace(solicitanteId))
             {
                 return consulta.Where(chamado => false);
             }
 
             return consulta.Where(chamado =>
-            chamado.SolicitanteId == solicitanteId);
+                chamado.SolicitanteId == solicitanteId);
         }
 
         [HttpGet]
@@ -69,7 +68,10 @@ namespace HelpDask.Controllers
             }
 
             var exibirProtocoloGeral =
-                ! meus && ExibirProtocoloGeral();
+                !meus && ExibirProtocoloGeral();
+
+            var usuarioId = User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
 
             var chamados = await ChamadosVisiveis(meus)
                 .OrderByDescending(chamado => chamado.Id)
@@ -78,16 +80,32 @@ namespace HelpDask.Controllers
                 {
                     chamado.Id,
                     chamado.NumeroPessoal,
+
                     SolicitanteNome = chamado.Solicitante != null
                         ? chamado.Solicitante.NomeCompleto
                         : null,
+
                     SetorNome = chamado.Setor != null
                         ? chamado.Setor.Nome
                         : null,
+
                     chamado.Prioridade,
+
+                    ResponsavelNome = chamado.Responsavel != null
+                        ? chamado.Responsavel.NomeCompleto
+                        : null,
+
+                    PossuiResponsavel = chamado.ResponsavelId != null,
+
+                    SouResponsavel = chamado.ResponsavelId != null
+                        && chamado.ResponsavelId == usuarioId,
+
+                    chamado.DataResolucao,
+
                     NumeroExibicao = exibirProtocoloGeral
                         ? chamado.Id
                         : chamado.NumeroPessoal,
+
                     chamado.Titulo,
                     chamado.Descricao,
                     chamado.Situacao,
@@ -103,7 +121,6 @@ namespace HelpDask.Controllers
             int id,
             [FromQuery] bool meus = false)
         {
-
             if (meus && User.IsInRole(PerfisAcesso.Principal))
             {
                 return Forbid();
@@ -111,6 +128,9 @@ namespace HelpDask.Controllers
 
             var exibirProtocoloGeral =
                 !meus && ExibirProtocoloGeral();
+
+            var usuarioId = User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
 
             var chamado = await ChamadosVisiveis(meus)
                 .Where(chamado => chamado.Id == id)
@@ -125,8 +145,20 @@ namespace HelpDask.Controllers
 
                     SetorNome = chamado.Setor != null
                         ? chamado.Setor.Nome
-                        :null,
+                        : null,
+
                     chamado.Prioridade,
+
+                    ResponsavelNome = chamado.Responsavel != null
+                        ? chamado.Responsavel.NomeCompleto
+                        : null,
+
+                    PossuiResponsavel = chamado.ResponsavelId != null,
+
+                    SouResponsavel = chamado.ResponsavelId != null
+                        && chamado.ResponsavelId == usuarioId,
+
+                    chamado.DataResolucao,
 
                     NumeroExibicao = exibirProtocoloGeral
                         ? chamado.Id
@@ -139,7 +171,7 @@ namespace HelpDask.Controllers
                 })
                 .FirstOrDefaultAsync(HttpContext.RequestAborted);
 
-            if(chamado is null)
+            if (chamado is null)
             {
                 return NotFound();
             }
@@ -147,12 +179,187 @@ namespace HelpDask.Controllers
             return Ok(chamado);
         }
 
+        [HttpPatch("{id:int}/responsavel")]
+        [Authorize(Roles =
+            PerfisAcesso.Principal + "," +
+            PerfisAcesso.Administrador)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AtribuirAMim(int id)
+        {
+            var usuarioId = User.FindFirstValue(
+                ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(usuarioId))
+            {
+                return Unauthorized();
+            }
+
+            var quantidade = await ChamadosVisiveis()
+                .Where(chamado =>
+                    chamado.Id == id
+                    && chamado.ResponsavelId == null
+                    && chamado.Situacao != SituacaoChamado.Fechado)
+                .ExecuteUpdateAsync(
+                    atualizacoes => atualizacoes.SetProperty(
+                        chamado => chamado.ResponsavelId,
+                        usuarioId),
+                    HttpContext.RequestAborted);
+
+            if (quantidade > 0)
+            {
+                return NoContent();
+            }
+
+            var atual = await ChamadosVisiveis()
+                .Where(chamado => chamado.Id == id)
+                .Select(chamado => new
+                {
+                    chamado.ResponsavelId,
+                    chamado.Situacao
+                })
+                .FirstOrDefaultAsync(HttpContext.RequestAborted);
+
+            if (atual is null)
+            {
+                return NotFound();
+            }
+
+            if (atual.Situacao == SituacaoChamado.Fechado)
+            {
+                return Conflict(new
+                {
+                    mensagem = "Chamados fechados não podem ser assumidos."
+                });
+            }
+
+            if (atual.ResponsavelId == usuarioId)
+            {
+                return NoContent();
+            }
+
+            return Conflict(new
+            {
+                mensagem =
+                    "Este chamado já foi assumido por outra pessoa. As informações serão atualizadas."
+            });
+        }
+
+        [HttpPatch("{id:int}/situacao")]
+        [Authorize(Roles =
+            PerfisAcesso.Principal + "," + PerfisAcesso.Administrador)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AlterarSituacao(
+            int id,
+            [FromBody] AlterarSituacaoChamadoRequest dados)
+        {
+            var usuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(usuarioId))
+            {
+                return Unauthorized();
+            }
+
+            var atual = await ChamadosVisiveis()
+                .Where(chamado => chamado.Id == id)
+                .Select(chamado => new
+                {
+                    chamado.ResponsavelId,
+                    chamado.Situacao,
+                    chamado.DataResolucao
+                })
+                .FirstOrDefaultAsync(HttpContext.RequestAborted);
+
+            if (atual is null)
+            {
+                return NotFound();
+            }
+
+            if (atual.ResponsavelId != usuarioId)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    mensagem =
+                        "Somente o responsável pode alterar a situação deste chamado."
+                });
+            }
+
+            if (atual.Situacao != dados.SituacaoAtual)
+            {
+                return Conflict(new
+                {
+                    mensagem =
+                        "A situação mudou desde a consulta. As informações serão atualizadas."
+                });
+            }
+
+            if (atual.Situacao == dados.NovaSituacao)
+            {
+                return NoContent();
+            }
+
+            if (atual.Situacao == SituacaoChamado.Fechado)
+            {
+                return Conflict(new
+                {
+                    mensagem =
+                        "O chamado está fechado e não pode ser reaberto."
+                });
+            }
+
+            if (dados.NovaSituacao == SituacaoChamado.Fechado
+                && atual.Situacao != SituacaoChamado.Resolvido)
+            {
+                return Conflict(new
+                {
+                    mensagem = "Resolva o chamado antes de fechá-lo."
+                });
+            }
+
+            DateTimeOffset? dataResolucao = null;
+
+            if (dados.NovaSituacao == SituacaoChamado.Resolvido)
+            {
+                dataResolucao = DateTimeOffset.UtcNow;
+            }
+            else if (dados.NovaSituacao == SituacaoChamado.Fechado)
+            {
+                dataResolucao = atual.DataResolucao;
+            }
+
+            var quantidade = await ChamadosVisiveis()
+                .Where(chamado =>
+                    chamado.Id == id
+                    && chamado.ResponsavelId == usuarioId
+                    && chamado.Situacao == dados.SituacaoAtual
+                    && chamado.Situacao != SituacaoChamado.Fechado)
+                .ExecuteUpdateAsync(
+                    atualizacoes => atualizacoes
+                        .SetProperty(
+                            chamado => chamado.Situacao,
+                            dados.NovaSituacao)
+                        .SetProperty(
+                            chamado => chamado.DataResolucao,
+                            dataResolucao),
+                    HttpContext.RequestAborted);
+
+            if (quantidade == 0)
+            {
+                return Conflict(new
+                {
+                    mensagem =
+                        "O chamado mudou durante a alteração. As informações serão atualizadas."
+                });
+            }
+
+            return NoContent();
+        }
+
         [HttpPost]
         [Authorize(Policy = PoliticasAcesso.CriarChamados)]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Criar(
             [FromBody] CriarChamadoRequest dados)
-            {
+        {
             var solicitanteId = User.FindFirstValue(
                 ClaimTypes.NameIdentifier);
 
@@ -175,9 +382,11 @@ namespace HelpDask.Controllers
                 {
                     chamado.Id,
                     chamado.NumeroPessoal,
+
                     NumeroExibicao = exibirProtocoloGeral
                         ? chamado.Id
                         : chamado.NumeroPessoal,
+
                     chamado.Titulo,
                     chamado.Descricao,
                     chamado.Situacao,

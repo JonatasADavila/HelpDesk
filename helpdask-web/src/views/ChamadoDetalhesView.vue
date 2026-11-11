@@ -12,10 +12,11 @@ import {
   Ticket,
   UserRound,
 } from 'lucide-vue-next'
-import { nomeSituacao } from '../utils/situacaoChamado'
 import { formatarData } from '../utils/formatarData'
 import { requisitarApi, SessaoExpiradaError } from '../services/api'
 import { resolverVisaoChamados } from '../services/permissoes'
+import AtribuirChamado from '../components/chamados/AtribuirChamado.vue'
+import AlterarSituacaoChamado from '../components/chamados/AlterarSituacaoChamado.vue'
 
 const rota = useRoute()
 const router = useRouter()
@@ -25,6 +26,8 @@ const carregando = ref(false)
 const erro = ref('')
 const naoEncontrado = ref(false)
 const tentativa = ref(0)
+const erroAtribuicao = ref('')
+const alterandoChamado = ref(false)
 
 const visaoAtual = computed(() =>
   resolverVisaoChamados(rota.query.visao),
@@ -68,17 +71,12 @@ const prioridade = computed(() =>
 )
 
 const coresSituacao = {
-  1: 'hd:bg-slate-100 hd:text-slate-700',
+  1: 'hd:bg-indigo-100 hd:text-indigo-800',
   2: 'hd:bg-blue-100 hd:text-blue-700',
   3: 'hd:bg-amber-100 hd:text-amber-800',
   4: 'hd:bg-emerald-100 hd:text-emerald-800',
-  5: 'hd:bg-slate-100 hd:text-slate-600',
+  5: 'hd:bg-slate-200 hd:text-slate-700',
 }
-
-const corSituacao = computed(() =>
-  coresSituacao[chamado.value?.situacao] ??
-  'hd:bg-slate-100 hd:text-slate-600',
-)
 
 async function carregarChamado(id, visao, sinal) {
   carregando.value = true
@@ -139,6 +137,10 @@ async function carregarChamado(id, visao, sinal) {
     }
   }
 }
+
+watch([() => rota.params.id, visaoAtual], () => {
+  erroAtribuicao.value = ''
+})
 
 watch(
   [() => rota.params.id, visaoAtual, tentativa],
@@ -242,18 +244,35 @@ watch(
           </p>
         </div>
 
-        <span
-          class="hd:inline-flex hd:max-w-full hd:items-center hd:gap-2 hd:rounded-lg hd:px-4 hd:py-2.5 hd:text-sm hd:font-semibold"
-          :class="corSituacao"
+        <fieldset
+          :disabled="alterandoChamado"
+          aria-label="Ações do chamado"
+          class="hd:m-0 hd:flex hd:min-w-0 hd:flex-wrap hd:items-center hd:gap-3 hd:border-0 hd:p-0"
         >
-          <span
-            class="hd:size-2 hd:shrink-0 hd:rounded-full hd:bg-current"
-            aria-hidden="true"
-          ></span>
+          <AtribuirChamado
+            :chamado="chamado"
+            @atualizado="tentativa++"
+            @erro="erroAtribuicao = $event"
+            @ocupado="alterandoChamado = $event"
+          />
 
-          {{ nomeSituacao(chamado.situacao) }}
-        </span>
+          <AlterarSituacaoChamado
+            :chamado="chamado"
+            :cores-situacao="coresSituacao"
+            @atualizado="tentativa++"
+            @erro="erroAtribuicao = $event"
+            @ocupado="alterandoChamado = $event"
+          />
+        </fieldset>
       </header>
+
+      <p
+        v-if="erroAtribuicao"
+        role="alert"
+        class="hd:mb-5 hd:rounded-lg hd:bg-red-50 hd:p-3 hd:text-sm hd:text-red-700"
+      >
+        {{ erroAtribuicao }}
+      </p>
 
       <div
         class="hd:grid hd:grid-cols-1 hd:items-start hd:gap-5 hd:lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]"
@@ -293,6 +312,33 @@ watch(
                 class="hd:flex hd:items-center hd:gap-2 hd:text-xs hd:font-semibold hd:text-slate-500"
               >
                 <UserRound :size="17" aria-hidden="true" />
+                Responsável
+              </dt>
+
+              <dd
+                class="descricao hd:m-0 hd:mt-2 hd:text-sm hd:font-medium hd:text-titulo"
+              >
+                {{
+                  chamado.responsavelNome ||
+                  (chamado.possuiResponsavel ? 'Nome não informado' : 'Não atribuído')
+                }}
+
+                <span
+                  v-if="chamado.souResponsavel"
+                  class="hd:ml-1 hd:text-xs hd:text-marca"
+                >
+                  (você)
+                </span>
+              </dd>
+            </div>
+
+            <div
+              class="hd:border-0 hd:border-b hd:border-solid hd:border-slate-100 hd:py-4"
+            >
+              <dt
+                class="hd:flex hd:items-center hd:gap-2 hd:text-xs hd:font-semibold hd:text-slate-500"
+              >
+                <UserRound :size="17" aria-hidden="true" />
                 Solicitante
               </dt>
 
@@ -317,6 +363,22 @@ watch(
                 class="descricao hd:m-0 hd:mt-2 hd:text-sm hd:font-medium hd:text-titulo"
               >
                 {{ chamado.setorNome || 'Não informado' }}
+              </dd>
+            </div>
+
+            <div
+              v-if="chamado.dataResolucao"
+              class="hd:border-0 hd:border-b hd:border-solid hd:border-slate-100 hd:py-4"
+            >
+              <dt
+                class="hd:flex hd:items-center hd:gap-2 hd:text-xs hd:font-semibold hd:text-slate-500"
+              >
+                <CalendarDays :size="17" aria-hidden="true" />
+                Data de resolução
+              </dt>
+
+              <dd class="hd:m-0 hd:mt-2 hd:text-sm hd:font-medium hd:text-titulo">
+                {{ formatarData(chamado.dataResolucao) }}
               </dd>
             </div>
 

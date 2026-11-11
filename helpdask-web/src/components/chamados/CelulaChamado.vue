@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-vue-next'
 import { nomeSituacao } from '../../utils/situacaoChamado'
+import { obterIniciais } from '../../utils/iniciais'
 
 const props = defineProps({
   params: {
@@ -34,7 +35,7 @@ const destino = computed(() => ({
 
 const situacoes = {
   1: {
-    classe: 'hd:bg-slate-100 hd:text-slate-700',
+    classe: 'hd:bg-indigo-100 hd:text-indigo-800',
     icone: Circle,
   },
   2: {
@@ -50,7 +51,7 @@ const situacoes = {
     icone: Check,
   },
   5: {
-    classe: 'hd:bg-slate-100 hd:text-slate-600',
+    classe: 'hd:bg-slate-200 hd:text-slate-700',
     icone: X,
   },
 }
@@ -89,13 +90,13 @@ const etiqueta = computed(() => {
     }
   }
 
-  return prioridades[chamado.value?.prioridade] ?? {
-    texto: chamado.value?.prioridade == null
-      ? 'A classificar'
-      : 'Não reconhecida',
-    classe: 'hd:bg-slate-50 hd:text-slate-500',
-    icone: Minus,
-  }
+  return (
+    prioridades[chamado.value?.prioridade] ?? {
+      texto: chamado.value?.prioridade == null ? 'A classificar' : 'Não reconhecida',
+      classe: 'hd:bg-slate-50 hd:text-slate-500',
+      icone: Minus,
+    }
+  )
 })
 </script>
 
@@ -118,17 +119,37 @@ const etiqueta = computed(() => {
     </span>
   </RouterLink>
 
+  <div
+    v-else-if="tipo === 'responsavel'"
+    class="hd:flex hd:h-full hd:w-full hd:min-w-0 hd:items-center hd:gap-2 hd:leading-5"
+  >
+    <span
+      v-if="chamado?.possuiResponsavel"
+      class="hd:flex hd:size-8 hd:shrink-0 hd:items-center hd:justify-center hd:rounded-full hd:bg-blue-100 hd:text-xs hd:font-bold hd:text-blue-700"
+      aria-hidden="true"
+    >
+      {{ chamado.responsavelNome?.trim() ? obterIniciais(chamado.responsavelNome) : '?' }}
+    </span>
+
+    <span v-else class="hd:w-8 hd:shrink-0 hd:text-center hd:text-slate-400" aria-hidden="true">
+      -
+    </span>
+
+    <span class="hd:min-w-0 hd:truncate hd:text-sm hd:text-slate-700">
+      {{ params.value }}
+    </span>
+
+    <span v-if="chamado?.souResponsavel" class="hd:shrink-0 hd:text-xs hd:text-marca">
+      (você)
+    </span>
+  </div>
+
   <span
     v-else-if="tipo === 'situacao' || tipo === 'prioridade'"
     class="hd:inline-flex hd:max-w-full hd:items-center hd:gap-2 hd:rounded-md hd:px-2.5 hd:py-1 hd:text-xs hd:leading-5 hd:font-semibold hd:whitespace-nowrap"
     :class="etiqueta.classe"
   >
-    <component
-      :is="etiqueta.icone"
-      :size="15"
-      class="hd:shrink-0"
-      aria-hidden="true"
-    />
+    <component :is="etiqueta.icone" :size="15" class="hd:shrink-0" aria-hidden="true" />
 
     <span class="hd:truncate">{{ etiqueta.texto }}</span>
   </span>

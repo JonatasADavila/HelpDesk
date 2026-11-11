@@ -346,7 +346,7 @@ onBeforeUnmount(() => {
           <option value="2">Em atendimento</option>
           <option value="3">Aguardando funcionário</option>
           <option value="4">Resolvido</option>
-          <option value="5">Cancelado</option>
+          <option value="5">Fechado</option>
         </select>
       </div>
 

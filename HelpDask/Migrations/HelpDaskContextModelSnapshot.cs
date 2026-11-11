@@ -33,6 +33,9 @@ namespace HelpDask.Migrations
                     b.Property<DateTimeOffset?>("DataAbertura")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("DataResolucao")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Descricao")
                         .IsRequired()
                         .HasColumnType("text");
@@ -42,6 +45,9 @@ namespace HelpDask.Migrations
 
                     b.Property<int?>("Prioridade")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ResponsavelId")
+                        .HasColumnType("text");
 
                     b.Property<int?>("SetorId")
                         .HasColumnType("integer");
@@ -57,6 +63,8 @@ namespace HelpDask.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ResponsavelId");
 
                     b.HasIndex("SetorId");
 
@@ -308,6 +316,11 @@ namespace HelpDask.Migrations
 
             modelBuilder.Entity("HelpDask.Models.Chamado", b =>
                 {
+                    b.HasOne("HelpDask.Models.Usuario", "Responsavel")
+                        .WithMany()
+                        .HasForeignKey("ResponsavelId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HelpDask.Models.Setor", "Setor")
                         .WithMany()
                         .HasForeignKey("SetorId")
@@ -317,6 +330,8 @@ namespace HelpDask.Migrations
                         .WithMany()
                         .HasForeignKey("SolicitanteId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Responsavel");
 
                     b.Navigation("Setor");
 
