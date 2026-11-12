@@ -17,6 +17,7 @@ import { requisitarApi, SessaoExpiradaError } from '../services/api'
 import { resolverVisaoChamados } from '../services/permissoes'
 import AtribuirChamado from '../components/chamados/AtribuirChamado.vue'
 import AlterarSituacaoChamado from '../components/chamados/AlterarSituacaoChamado.vue'
+import HistoricoChamado from '../components/chamados/HistoricoChamado.vue'
 
 const rota = useRoute()
 const router = useRouter()
@@ -277,21 +278,28 @@ watch(
       <div
         class="hd:grid hd:grid-cols-1 hd:items-start hd:gap-5 hd:lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]"
       >
-        <section
-          aria-labelledby="titulo-descricao"
-          class="hd:min-w-0 hd:rounded-xl hd:border hd:border-solid hd:border-slate-200 hd:bg-white hd:p-6 hd:shadow-sm"
+        <div
+          class="hd:min-w-0 hd:rounded-xl hd:border hd:border-solid hd:border-slate-200
+                 hd:bg-white hd:p-6 hd:shadow-sm"
         >
-          <h2
-            id="titulo-descricao"
-            class="hd:m-0 hd:text-xl hd:font-bold hd:text-titulo"
-          >
-            Descrição
-          </h2>
+          <section aria-labelledby="titulo-descricao">
+            <h2
+              id="titulo-descricao"
+              class="hd:m-0 hd:text-xl hd:font-bold hd:text-titulo"
+            >
+              Descrição
+            </h2>
 
-          <p class="descricao hd:mb-0 hd:mt-4 hd:text-sm hd:leading-7 hd:text-slate-700">
-            {{ chamado.descricao || 'Nenhuma descrição informada.' }}
-          </p>
-        </section>
+            <p class="descricao hd:mb-0 hd:mt-4 hd:text-sm hd:leading-7 hd:text-slate-700">
+              {{ chamado.descricao || 'Nenhuma descrição informada.' }}
+            </p>
+          </section>
+
+          <HistoricoChamado
+            :chamado-id="chamado.id"
+            :visao="visaoAtual"
+          />
+        </div>
 
         <aside
           aria-labelledby="titulo-informacoes"

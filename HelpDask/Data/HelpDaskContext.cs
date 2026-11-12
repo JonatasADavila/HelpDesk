@@ -17,9 +17,35 @@ namespace HelpDask.Data
 
         public DbSet<Setor> Setores { get; set; }
 
+        public DbSet<HistoricoChamado> HistoricosChamados { get; set; }
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+
+            builder.Entity<HistoricoChamado>()
+                .HasOne(evento => evento.Chamado)
+                .WithMany()
+                .HasForeignKey(evento => evento.ChamadoId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<HistoricoChamado>()
+                .HasOne(evento => evento.Autor)
+                .WithMany()
+                .HasForeignKey(evento => evento.AutorId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<HistoricoChamado>()
+                .Property(evento => evento.AutorNome)
+                .IsRequired();
+
+            builder.Entity<HistoricoChamado>()
+                .HasIndex(evento => new
+                {
+                    evento.ChamadoId,
+                    evento.DataRegistro,
+                    evento.Id
+                });
 
             builder.Entity<Chamado>()
                 .HasOne(chamado => chamado.Solicitante)

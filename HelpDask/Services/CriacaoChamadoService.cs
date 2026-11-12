@@ -43,7 +43,8 @@ namespace HelpDask.Services
                         .Where(usuario => usuario.Id == solicitanteId)
                         .Select(usuario => new
                         {
-                            usuario.SetorId
+                            usuario.SetorId,
+                            usuario.NomeCompleto
                         })
                         .SingleOrDefaultAsync(cancellationToken);
 
@@ -73,6 +74,7 @@ namespace HelpDask.Services
 
                     contador.Versao = Guid.NewGuid();
 
+                    var instante = DateTimeOffset.UtcNow;
                     var chamado = new Chamado
                     {
                         SolicitanteId = solicitanteId,
@@ -80,11 +82,23 @@ namespace HelpDask.Services
                         NumeroPessoal = contador.UltimoNumero,
                         Titulo = titulo.Trim(),
                         Descricao = descricao.Trim(),
-                        DataAbertura = DateTimeOffset.UtcNow,
+                        DataAbertura = instante,
                         Situacao = SituacaoChamado.Aberto
                     };
 
                     banco.Chamados.Add(chamado);
+
+                    banco.HistoricosChamados.Add(new HistoricoChamado
+                    {
+                        Chamado = chamado,
+                        AutorId = solicitanteId,
+                        AutorNome = string.IsNullOrWhiteSpace(solicitante.NomeCompleto)
+                            ? "Usuário"
+                            : solicitante.NomeCompleto.Trim(),
+                        Tipo = TipoEventoChamado.Abertura,
+                        NovaSituacao = chamado.Situacao,
+                        DataRegistro = instante
+                    });
 
                     await banco.SaveChangesAsync(cancellationToken);
 

@@ -91,6 +91,46 @@ namespace HelpDask.Migrations
                     b.ToTable("ContadoresChamados");
                 });
 
+            modelBuilder.Entity("HelpDask.Models.HistoricoChamado", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AutorId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("AutorNome")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("ChamadoId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("DataRegistro")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("NovaSituacao")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("SituacaoAnterior")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Tipo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AutorId");
+
+                    b.HasIndex("ChamadoId", "DataRegistro", "Id");
+
+                    b.ToTable("HistoricosChamados");
+                });
+
             modelBuilder.Entity("HelpDask.Models.Setor", b =>
                 {
                     b.Property<int>("Id")
@@ -345,6 +385,25 @@ namespace HelpDask.Migrations
                         .HasForeignKey("SolicitanteId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("HelpDask.Models.HistoricoChamado", b =>
+                {
+                    b.HasOne("HelpDask.Models.Usuario", "Autor")
+                        .WithMany()
+                        .HasForeignKey("AutorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HelpDask.Models.Chamado", "Chamado")
+                        .WithMany()
+                        .HasForeignKey("ChamadoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Autor");
+
+                    b.Navigation("Chamado");
                 });
 
             modelBuilder.Entity("HelpDask.Models.Usuario", b =>

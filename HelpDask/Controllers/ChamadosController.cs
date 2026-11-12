@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using HelpDask.Contracts;
 using HelpDask.Data;
 using HelpDask.Migrations;
@@ -8,6 +7,8 @@ using HelpDask.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Diagnostics;
+using System.Security.Claims;
 
 namespace HelpDask.Controllers
 {
@@ -28,6 +29,20 @@ namespace HelpDask.Controllers
         {
             _context = context;
             _criacao = criacao;
+        }
+
+        private async Task<string?> ObterNomeAutorHistoricoAsync(string usuarioId)
+        {
+            var usuario = await _context.Users.AsNoTracking()
+                .Where(item => item.Id == usuarioId)
+                .Select(item => new { item.NomeCompleto })
+                .SingleOrDefaultAsync(HttpContext.RequestAborted);
+
+            if (usuario is null) return null;
+
+            return string.IsNullOrWhiteSpace(usuario.NomeCompleto)
+                ? "Usuário"
+                : usuario.NomeCompleto.Trim();
         }
 
         private bool ExibirProtocoloGeral()
@@ -194,6 +209,16 @@ namespace HelpDask.Controllers
                 return Unauthorized();
             }
 
+            var autorNome = await ObterNomeAutorHistoricoAsync(usuarioId);
+
+            if (autorNome is null)
+            {
+                return Unauthorized();
+            }
+
+            await using var transacao = await _context.Database
+       .BeginTransactionAsync(HttpContext.RequestAborted);
+
             var quantidade = await ChamadosVisiveis()
                 .Where(chamado =>
                     chamado.Id == id
@@ -207,6 +232,18 @@ namespace HelpDask.Controllers
 
             if (quantidade > 0)
             {
+                _context.HistoricosChamados.Add(new HistoricoChamado
+                {
+                    ChamadoId = id,
+                    AutorId = usuarioId,
+                    AutorNome = autorNome,
+                    Tipo = TipoEventoChamado.Atribuicao,
+                    DataRegistro = DateTimeOffset.UtcNow
+                });
+
+                await _context.SaveChangesAsync(HttpContext.RequestAborted);
+                await transacao.CommitAsync(HttpContext.RequestAborted);
+
                 return NoContent();
             }
 
@@ -315,16 +352,22 @@ namespace HelpDask.Controllers
                 });
             }
 
-            DateTimeOffset? dataResolucao = null;
+            var autorNome = await ObterNomeAutorHistoricoAsync(usuarioId);
 
-            if (dados.NovaSituacao == SituacaoChamado.Resolvido)
+            if(autorNome is null)
             {
-                dataResolucao = DateTimeOffset.UtcNow;
+                return Unauthorized();
             }
-            else if (dados.NovaSituacao == SituacaoChamado.Fechado)
-            {
-                dataResolucao = atual.DataResolucao;
-            }
+
+            var instante = DateTimeOffset.UtcNow;
+
+            DateTimeOffset? dataResolucao =
+                dados.NovaSituacao == SituacaoChamado.Resolvido
+                    ? instante
+                    : null;
+
+            await using var transacao = await _context.Database
+                .BeginTransactionAsync(HttpContext.RequestAborted);
 
             var quantidade = await ChamadosVisiveis()
                 .Where(chamado =>
@@ -339,7 +382,9 @@ namespace HelpDask.Controllers
                             dados.NovaSituacao)
                         .SetProperty(
                             chamado => chamado.DataResolucao,
-                            dataResolucao),
+                            chamado => dados.NovaSituacao == SituacaoChamado.Fechado
+                                ? chamado.DataResolucao
+                                : dataResolucao),
                     HttpContext.RequestAborted);
 
             if (quantidade == 0)
@@ -351,7 +396,59 @@ namespace HelpDask.Controllers
                 });
             }
 
+            _context.HistoricosChamados.Add(new HistoricoChamado
+            {
+                ChamadoId = id,
+                AutorId = usuarioId,
+                AutorNome = autorNome,
+                Tipo = TipoEventoChamado.AlteracaoSituacao,
+                SituacaoAnterior = atual.Situacao,
+                NovaSituacao = dados.NovaSituacao,
+                DataRegistro = instante
+            });
+
+            await _context.SaveChangesAsync(HttpContext.RequestAborted);
+            await transacao.CommitAsync(HttpContext.RequestAborted);
+
             return NoContent();
+        }
+
+        [HttpGet("{id:int}/historico")]
+        public async Task<IActionResult> ListarHistorico(
+            int id,
+            [FromQuery] bool meus = false)
+        {
+            if (meus && User.IsInRole(PerfisAcesso.Principal))
+            {
+                return Forbid();
+            }
+
+            var visivel = await ChamadosVisiveis(meus)
+                .AnyAsync(
+                    chamado => chamado.Id == id,
+                    HttpContext.RequestAborted);
+
+            if(!visivel)
+            {
+                return NotFound();
+            }
+
+            var eventos = await _context.HistoricosChamados.AsNoTracking()
+                .Where(evento => evento.ChamadoId == id)
+                .OrderBy(evento => evento.DataRegistro)
+                .ThenBy(evento => evento.Id)
+                .Select(evento => new
+                {
+                    evento.Id,
+                    evento.Tipo,
+                    evento.AutorNome,
+                    evento.DataRegistro,
+                    evento.SituacaoAnterior,
+                    evento.NovaSituacao
+                })
+                .ToListAsync(HttpContext.RequestAborted);
+
+            return Ok(eventos);
         }
 
         [HttpPost]
