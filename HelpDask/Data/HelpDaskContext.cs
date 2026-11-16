@@ -1,5 +1,6 @@
 ﻿using HelpDask.Models;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace HelpDask.Data
@@ -19,9 +20,48 @@ namespace HelpDask.Data
 
         public DbSet<HistoricoChamado> HistoricosChamados { get; set; }
 
+        public DbSet<MensagemChamado> MensagensChamados { get; set; }
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+
+            builder.Entity<MensagemChamado>()
+                .HasOne(mensagem => mensagem.Chamado)
+                .WithMany()
+                .HasForeignKey(mensagem => mensagem.ChamadoId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<MensagemChamado>()
+                .HasOne(mensagem => mensagem.Autor)
+                .WithMany()
+                .HasForeignKey(mensagem => mensagem.AutorId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<MensagemChamado>()
+                .Property(mensagem => mensagem.AutorNome)
+                .IsRequired();
+
+            builder.Entity<MensagemChamado>()
+                .Property(mensagem => mensagem.Conteudo)
+                .IsRequired()
+                .HasMaxLength(4000);
+
+            builder.Entity<MensagemChamado>()
+                .HasIndex(mensagem => new
+                {
+                    mensagem.ChamadoId,
+                    mensagem.Id
+                });
+
+            builder.Entity<MensagemChamado>()
+                .HasIndex(mensagem => new
+                {
+                    mensagem.ChamadoId,
+                    mensagem.AutorId,
+                    mensagem.IdEnvio
+                })
+                .IsUnique();
 
             builder.Entity<HistoricoChamado>()
                 .HasOne(evento => evento.Chamado)

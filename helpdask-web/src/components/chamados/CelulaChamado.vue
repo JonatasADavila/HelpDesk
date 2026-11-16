@@ -15,6 +15,7 @@ import {
 } from 'lucide-vue-next'
 import { nomeSituacao } from '../../utils/situacaoChamado'
 import { obterIniciais } from '../../utils/iniciais'
+import { corAvatar } from '../../utils/corAvatar'
 
 const props = defineProps({
   params: {
@@ -125,10 +126,16 @@ const etiqueta = computed(() => {
   >
     <span
       v-if="chamado?.possuiResponsavel"
-      class="hd:flex hd:size-8 hd:shrink-0 hd:items-center hd:justify-center hd:rounded-full hd:bg-blue-100 hd:text-xs hd:font-bold hd:text-blue-700"
+      :style="corAvatar(chamado.responsavelNome)"
+      class="hd:flex hd:size-8 hd:shrink-0 hd:items-center hd:justify-center
+             hd:rounded-full hd:text-xs hd:font-bold"
       aria-hidden="true"
     >
-      {{ chamado.responsavelNome?.trim() ? obterIniciais(chamado.responsavelNome) : '?' }}
+      {{
+        chamado.responsavelNome?.trim()
+        ? obterIniciais(chamado.responsavelNome)
+        : '?'
+      }}
     </span>
 
     <span v-else class="hd:w-8 hd:shrink-0 hd:text-center hd:text-slate-400" aria-hidden="true">

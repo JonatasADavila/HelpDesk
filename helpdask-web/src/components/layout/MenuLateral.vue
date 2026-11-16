@@ -8,6 +8,7 @@ import {
   resolverVisaoChamados,
 } from '../../services/permissoes'
 import { obterIniciais } from '../../utils/iniciais'
+import { corAvatar } from '../../utils/corAvatar'
 
 const props = defineProps({
   nomeUsuario: {
@@ -126,8 +127,8 @@ const estaEmChamados = computed(() =>
     <div class="hd:flex hd:items-center hd:gap-3 hd:border-0 hd:border-t
                 hd:border-solid hd:border-white/15 hd:px-5 hd:py-5">
       <span
-        class="hd:flex hd:size-10 hd:shrink-0 hd:items-center hd:justify-center
-               hd:rounded-full hd:bg-marca hd:text-sm hd:font-bold hd:text-white"
+        :style="corAvatar(nomeUsuario)"
+        class="hd:flex hd:size-10 hd:shrink-0 hd:items-center hd:justify-center hd:rounded-full hd:text-sm hd:font-bold"
         aria-hidden="true"
       >
         {{ iniciais }}

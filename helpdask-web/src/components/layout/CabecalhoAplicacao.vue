@@ -16,6 +16,7 @@ import {
 } from 'lucide-vue-next'
 import { resolverVisaoChamados } from '../../services/permissoes'
 import { obterIniciais } from '../../utils/iniciais'
+import { corAvatar } from '../../utils/corAvatar'
 
 const props = defineProps({
   nomeUsuario: {
@@ -158,7 +159,8 @@ onBeforeUnmount(() => {
         :aria-label="'Opções da conta de ' + nomeUsuario"
       >
         <span
-          class="hd:flex hd:size-10 hd:items-center hd:justify-center hd:rounded-full hd:bg-marca hd:text-sm hd:font-bold hd:text-white"
+          :style="corAvatar(nomeUsuario)"
+          class="hd:flex hd:size-10 hd:shrink-0 hd:items-center hd:justify-center hd:rounded-full hd:text-sm hd:font-bold"
           aria-hidden="true"
         >
           {{ iniciais }}

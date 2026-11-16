@@ -13,11 +13,13 @@ import {
   UserRound,
 } from 'lucide-vue-next'
 import { formatarData } from '../utils/formatarData'
+import { obterIniciais } from '../utils/Iniciais'
+import { corAvatar } from '../utils/corAvatar'
 import { requisitarApi, SessaoExpiradaError } from '../services/api'
 import { resolverVisaoChamados } from '../services/permissoes'
 import AtribuirChamado from '../components/chamados/AtribuirChamado.vue'
 import AlterarSituacaoChamado from '../components/chamados/AlterarSituacaoChamado.vue'
-import HistoricoChamado from '../components/chamados/HistoricoChamado.vue'
+import AtividadeChamado from '../components/chamados/AtividadeChamado.vue'
 
 const rota = useRoute()
 const router = useRouter()
@@ -279,8 +281,7 @@ watch(
         class="hd:grid hd:grid-cols-1 hd:items-start hd:gap-5 hd:lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]"
       >
         <div
-          class="hd:min-w-0 hd:rounded-xl hd:border hd:border-solid hd:border-slate-200
-                 hd:bg-white hd:p-6 hd:shadow-sm"
+          class="conteudo-chamado hd:min-w-0 hd:rounded-xl hd:border hd:border-solid hd:border-slate-200 hd:bg-white hd:p-6 hd:shadow-sm"
         >
           <section aria-labelledby="titulo-descricao">
             <h2
@@ -295,15 +296,16 @@ watch(
             </p>
           </section>
 
-          <HistoricoChamado
+          <atividadeChamado
             :chamado-id="chamado.id"
             :visao="visaoAtual"
           />
         </div>
 
         <aside
-          aria-labelledby="titulo-informacoes"
-          class="hd:min-w-0 hd:rounded-xl hd:border hd:border-solid hd:border-slate-200 hd:bg-white hd:p-6 hd:shadow-sm"
+           aria-labelledby="titulo-informacoes"
+           class="informacoes-chamado hd:min-w-0 hd:rounded-xl hd:border hd:border-solid
+                  hd:border-slate-200 hd:bg-white hd:p-6 hd:shadow-sm"
         >
           <h2
             id="titulo-informacoes"
@@ -323,19 +325,28 @@ watch(
                 Responsável
               </dt>
 
-              <dd
-                class="descricao hd:m-0 hd:mt-2 hd:text-sm hd:font-medium hd:text-titulo"
-              >
-                {{
-                  chamado.responsavelNome ||
-                  (chamado.possuiResponsavel ? 'Nome não informado' : 'Não atribuído')
-                }}
-
+              <dd class="valor-pessoa">
                 <span
-                  v-if="chamado.souResponsavel"
-                  class="hd:ml-1 hd:text-xs hd:text-marca"
+                  v-if="chamado.responsavelNome"
+                  :style="corAvatar(chamado.responsavelNome)"
+                  class="avatar-informacoes"
+                  aria-hidden="true"
                 >
-                  (você)
+                  {{ obterIniciais(chamado.responsavelNome) }}
+                </span>
+
+                <span class="nome-pessoa">
+                  {{
+                    chamado.responsavelNome ||
+                    (chamado.possuiResponsavel ? 'Nome não informado' : 'Não atribuído')
+                  }}
+
+                  <span
+                    v-if="chamado.souResponsavel"
+                    class="hd:ml-1 hd:text-xs hd:text-marca"
+                  >
+                    (você)
+                  </span>
                 </span>
               </dd>
             </div>
@@ -350,10 +361,19 @@ watch(
                 Solicitante
               </dt>
 
-              <dd
-                class="descricao hd:m-0 hd:mt-2 hd:text-sm hd:font-medium hd:text-titulo"
-              >
-                {{ chamado.solicitanteNome || 'Não identificado' }}
+              <dd class="valor-pessoa">
+                <span
+                  v-if="chamado.solicitanteNome"
+                  :style="corAvatar(chamado.solicitanteNome)"
+                  class="avatar-informacoes"
+                  aria-hidden="true"
+                >
+                  {{ obterIniciais(chamado.solicitanteNome) }}
+                </span>
+
+                <span class="nome-pessoa">
+                  {{ chamado.solicitanteNome || 'Não identificado' }}
+                </span>
               </dd>
             </div>
 
@@ -428,5 +448,67 @@ watch(
 .descricao {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.conteudo-chamado,
+.informacoes-chamado {
+  border-color: #bfdbfe;
+  background: linear-gradient(180deg, #eff6ff 0, white 110px);
+}
+
+.conteudo-chamado h2,
+.informacoes-chamado h2 {
+  color: #1e3a8a;
+}
+
+.informacoes-chamado dl > div {
+  display: grid;
+  grid-template-columns: minmax(112px, 0.85fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-color: #1d4ed8;
+}
+
+.informacoes-chamado dt {
+  font-size: 13px;
+  color: #1e40af;
+}
+
+.informacoes-chamado dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.valor-pessoa {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.avatar-informacoes {
+  display: flex;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.nome-pessoa {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .informacoes-chamado dl > div {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
 }
 </style>

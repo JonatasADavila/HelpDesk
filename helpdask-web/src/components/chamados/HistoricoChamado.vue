@@ -6,10 +6,12 @@ import { requisitarApi, SessaoExpiradaError } from '../../services/api'
 import { formatarData } from '../../utils/formatarData'
 import { obterIniciais } from '../../utils/iniciais'
 import { nomeSituacao } from '../../utils/situacaoChamado'
+import { corAvatar } from '../../utils/corAvatar'
 
 const props = defineProps({
   chamadoId: { type: Number, required: true },
   visao: { type: String, required: true },
+  emAba: { type: Boolean, default: false },
 })
 
 const router = useRouter()
@@ -106,11 +108,19 @@ watch(
 
 <template>
   <section
-    :aria-labelledby="tituloId"
-    class="hd:mt-6 hd:border-0 hd:border-t hd:border-solid hd:border-slate-200 hd:pt-6"
-  >
+  :aria-labelledby="tituloId"
+  :class="emAba ? [] : [
+    'hd:mt-6',
+    'hd:border-0',
+    'hd:border-t',
+    'hd:border-solid',
+    'hd:border-slate-200',
+    'hd:pt-6',
+  ]"
+>
     <h2
       :id="tituloId"
+      :class="{ 'hd:sr-only': emAba }"
       class="hd:m-0 hd:text-xl hd:font-bold hd:text-titulo"
     >
       Histórico
@@ -165,7 +175,9 @@ watch(
         class="hd:flex hd:items-start hd:gap-3"
       >
         <span
-          class="hd:flex hd:size-9 hd:shrink-0 hd:items-center hd:justify-center hd:rounded-full hd:bg-blue-100 hd:text-xs hd:font-bold hd:text-blue-700"
+          :style="corAvatar(evento.autorNome)"
+          class="hd:flex hd:size-9 hd:shrink-0 hd:items-center hd:justify-center
+                 hd:rounded-full hd:bg-blue-100 hd:text-xs hd:font-bold hd:text-blue-700"
           aria-hidden="true"
         >
           {{ obterIniciais(evento.autorNome) }}
