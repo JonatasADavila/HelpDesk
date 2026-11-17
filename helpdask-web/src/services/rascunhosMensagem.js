@@ -9,8 +9,9 @@ watch(
   { flush: 'sync' },
 )
 
-export function obterRascunhoMensagem(chamadoId) {
-  const chave = String(chamadoId)
+export function obterRascunhoMensagem(chamadoId, notaInterna = false) {
+  const tipo = notaInterna ? 'interna' : 'publica'
+  const chave = String(chamadoId) + ':' + tipo
 
   if (!rascunhos.has(chave)) {
     rascunhos.set(

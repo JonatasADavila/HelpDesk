@@ -13,7 +13,7 @@ import {
   UserRound,
 } from 'lucide-vue-next'
 import { formatarData } from '../utils/formatarData'
-import { obterIniciais } from '../utils/Iniciais'
+import { obterIniciais } from '../utils/iniciais'
 import { corAvatar } from '../utils/corAvatar'
 import { requisitarApi, SessaoExpiradaError } from '../services/api'
 import { resolverVisaoChamados } from '../services/permissoes'

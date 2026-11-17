@@ -43,6 +43,7 @@ export default defineConfig(({ command }) => {
           changeOrigin: true,
           agent: agenteHttps,
           secure: true,
+          ws:true,
         },
       },
     }

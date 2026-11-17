@@ -89,6 +89,7 @@ watch(
       <ConversaChamado
         :chamado-id="chamadoId"
         :visao="visao"
+        :ativa="aba === 'conversa'"
         em-aba
       />
     </div>

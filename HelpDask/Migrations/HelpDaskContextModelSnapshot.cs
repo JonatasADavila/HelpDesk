@@ -161,6 +161,11 @@ namespace HelpDask.Migrations
                     b.Property<Guid>("IdEnvio")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("NotaInterna")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.HasKey("Id");
 
                     b.HasIndex("AutorId");

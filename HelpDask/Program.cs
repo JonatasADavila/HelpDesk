@@ -4,6 +4,7 @@ using HelpDask.Models;
 using Microsoft.AspNetCore.Identity;
 using HelpDask.Security;
 using HelpDask.Services;
+using HelpDask.Hubs;
 
 namespace HelpDask
 {
@@ -16,6 +17,7 @@ namespace HelpDask
             // Add services to the container.
             builder.Services.AddRazorPages();
             builder.Services.AddControllers();
+            builder.Services.AddSignalR();
             builder.Services.AddDbContext<HelpDaskContext>(options =>
     options.UseNpgsql(
         builder.Configuration.GetConnectionString("HelpDeskPostgresConnection")
@@ -116,6 +118,11 @@ namespace HelpDask
 
             app.MapRazorPages()
                    .WithStaticAssets();
+
+            app.MapHub<ConversasHub>("/api/chamados/tempo-real", options =>
+            {
+                options.CloseOnAuthenticationExpiration = true;
+            });
 
             app.MapControllers();
 

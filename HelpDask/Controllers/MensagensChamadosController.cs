@@ -7,6 +7,8 @@ using HelpDask.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using HelpDask.Hubs;
+using Microsoft.AspNetCore.SignalR;
 
 namespace HelpDask.Controllers
 {
@@ -18,11 +20,40 @@ namespace HelpDask.Controllers
         PerfisAcesso.Funcionario)]
     public class MensagensChamadosController : ControllerBase
     {
-        public readonly HelpDaskContext _context;
+        private readonly HelpDaskContext _context;
+        private readonly IHubContext<ConversasHub> _conversas;
+        private readonly ILogger<MensagensChamadosController> _logger;
 
-        public MensagensChamadosController(HelpDaskContext context)
+        public MensagensChamadosController(
+            HelpDaskContext context,
+            IHubContext<ConversasHub> conversas,
+            ILogger<MensagensChamadosController> logger)
         {
             _context = context;
+            _conversas = conversas;
+            _logger = logger;
+        }
+
+        private async Task AvisarConversaAsync(MensagemChamado mensagem)
+        {
+            try
+            {
+                var grupo = mensagem.NotaInterna
+                    ? ConversasHub.GrupoInterno(mensagem.ChamadoId)
+                    : ConversasHub.GrupoPublico(mensagem.ChamadoId);
+
+            await _conversas.Clients.Group(grupo).SendAsync(
+                "ConversaAtualizada",
+                mensagem.ChamadoId);
+            }
+            catch (Exception falha)
+            {
+                _logger.LogWarning(
+                    falha,
+                    "A mensagem {MensagemId} foi salva, mas o aviso do chamado {ChamadoId} falhou",
+                    mensagem.Id,
+                    mensagem.ChamadoId);
+            }
         }
 
         private bool EhAdministrador()
@@ -39,6 +70,13 @@ namespace HelpDask.Controllers
                         && chamado.ResponsavelId == usuarioId));
         }
 
+        private bool PodeEnviarNotaInterna(Chamado chamado, string usuarioId)
+        {
+            return EhAdministrador()
+                && chamado.ResponsavelId == usuarioId
+                && chamado.Situacao != SituacaoChamado.Fechado;
+        }
+
         private static object ExibirMensagem(
             MensagemChamado mensagem, string usuarioId)
         {
@@ -48,6 +86,7 @@ namespace HelpDask.Controllers
                 mensagem.AutorNome,
                 mensagem.Conteudo,
                 mensagem.DataEnvio,
+                mensagem.NotaInterna,
                 MinhaMensagem = mensagem.AutorId == usuarioId
             };
         }
@@ -83,6 +122,11 @@ namespace HelpDask.Controllers
             var consulta = _context.MensagensChamados.AsNoTracking()
                  .Where(mensagem => mensagem.ChamadoId == id);
 
+            if (!EhAdministrador())
+            {
+                consulta = consulta.Where(mensagem => !mensagem.NotaInterna);
+            }
+
             if (antesDe.HasValue)
             {
                 consulta = consulta.Where(
@@ -98,6 +142,7 @@ namespace HelpDask.Controllers
                     mensagem.AutorNome,
                     mensagem.Conteudo,
                     mensagem.DataEnvio,
+                    mensagem.NotaInterna,
                     MinhaMensagem = mensagem.AutorId == usuarioId
                 })
                 .ToListAsync(HttpContext.RequestAborted);
@@ -116,6 +161,8 @@ namespace HelpDask.Controllers
                     ? (long?)mensagens[0].Id
                     : null,
                 PodeEnviar = PodeEnviar(chamado, usuarioId),
+                PodeVerNotasInternas = EhAdministrador(),
+                PodeEnviarNotaInterna = PodeEnviarNotaInterna(chamado, usuarioId),
                 chamado.Situacao
             });
         }
@@ -139,6 +186,22 @@ namespace HelpDask.Controllers
                 return BadRequest(new
                 {
                     mensagem = "Escreva uma mensagem até 4000 caracteres."
+                });
+            }
+
+            if (dados.IdEnvio == Guid.Empty)
+            {
+                return BadRequest(new
+                {
+                    mensagem = "O indentificador do envio é obrigatório."
+                });
+            }
+
+            if (dados.NotaInterna && !EhAdministrador())
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    mensagem = "sua conta não tem acesso às notas internas."
                 });
             }
 
@@ -170,7 +233,16 @@ namespace HelpDask.Controllers
 
             if (existente is not null)
             {
-                if (existente.Conteudo != conteudo)
+                if (existente.NotaInterna && !EhAdministrador())
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new
+                    {
+                        mensagem = "Sua conta não tem acesso às notas internas."
+                    });
+                }
+
+                if (existente.Conteudo != conteudo
+                    || existente.NotaInterna != dados.NotaInterna)
                 {
                     return Conflict(new
                     {
@@ -178,6 +250,7 @@ namespace HelpDask.Controllers
                     });
                 }
 
+                await AvisarConversaAsync(existente);
                 return Ok(ExibirMensagem(existente, usuarioId));
             }
 
@@ -188,11 +261,18 @@ namespace HelpDask.Controllers
                     mensagem = "o chamado está fechado e não aceita novas mensagens."
                 });
             }
-            if (!PodeEnviar(chamado, usuarioId))
+
+            var autorizado = dados.NotaInterna
+                ? PodeEnviarNotaInterna (chamado, usuarioId)
+                : PodeEnviar(chamado, usuarioId);
+
+            if (!autorizado)
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new
                 {
-                    mensagem = "Somente o solicitante e o responsável podem enviar mensagens."
+                    mensagem = dados.NotaInterna
+                        ? "Somente o responsável pode registrar notas internas."
+                        : "Somente o solicitante e o responável podem enviar mensagens."
                 });
             }
 
@@ -211,6 +291,7 @@ namespace HelpDask.Controllers
                     ? "Usuário"
                     : autor.NomeCompleto.Trim(),
                 Conteudo = conteudo,
+                NotaInterna = dados.NotaInterna,
                 DataEnvio = DateTimeOffset.UtcNow,
                 IdEnvio = dados.IdEnvio
             };
@@ -219,6 +300,8 @@ namespace HelpDask.Controllers
 
             await _context.SaveChangesAsync(HttpContext.RequestAborted);
             await transacao.CommitAsync(HttpContext.RequestAborted);
+
+            await AvisarConversaAsync(nova);
 
             return StatusCode(
                 StatusCodes.Status201Created,

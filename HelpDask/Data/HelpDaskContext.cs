@@ -48,6 +48,10 @@ namespace HelpDask.Data
                 .HasMaxLength(4000);
 
             builder.Entity<MensagemChamado>()
+                .Property(mensagem => mensagem.NotaInterna)
+                .HasDefaultValue(false);
+
+            builder.Entity<MensagemChamado>()
                 .HasIndex(mensagem => new
                 {
                     mensagem.ChamadoId,

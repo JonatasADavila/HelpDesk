@@ -1,18 +1,20 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { LoaderCircle, RefreshCw, Send } from 'lucide-vue-next'
+import { LoaderCircle, Lock, MessageSquare, RefreshCw, Send } from 'lucide-vue-next'
 import { requisitarApi, SessaoExpiradaError } from '../../services/api'
 import { usuarioAtual } from '../../services/sessao'
 import { obterRascunhoMensagem } from '../../services/rascunhosMensagem'
 import { formatarData } from '../../utils/formatarData'
 import { obterIniciais } from '../../utils/iniciais'
 import { corAvatar } from '../../utils/corAvatar'
+import { acompanharConversa } from '../../services/acompanharConversa'
 
 const props = defineProps({
   chamadoId: { type: Number, required: true },
   visao: { type: String, required: true },
   emAba: { type: Boolean, default: false },
+  ativa: { type: Boolean, default: true },
 })
 
 const router = useRouter()
@@ -23,16 +25,91 @@ const mensagens = ref([])
 const carregando = ref(false)
 const carregado = ref(false)
 const erro = ref('')
+const atualizandoAutomaticamente = ref(false)
+const temNovasMensagens = ref(false)
+const estadoTempoReal = ref('conectando')
+
+const rotulosTempoReal = {
+  conectando: 'Conectando...',
+  conectado: 'Atualização automática ativa',
+  reconectando: 'Reconectando...',
+  sincronizando: 'Sincronizando mensagens...',
+  'sem-acesso': 'Atualização automática indisponível',
+}
+
+async function irParaFim() {
+  await nextTick()
+
+  if (lista.value) {
+    lista.value.scrollTop = lista.value.scrollHeight
+  }
+
+  temNovasMensagens.value = false
+}
+
 const podeEnviar = ref(false)
+const podeVerNotasInternas = ref(false)
+const podeEnviarNotaInterna = ref(false)
+const modoInterno = ref(false)
 const situacao = ref(null)
 const antesDe = ref(null)
-const rascunho = ref(obterRascunhoMensagem(props.chamadoId))
+
+const rascunhosDoChamado = ref({
+  publica: obterRascunhoMensagem(props.chamadoId),
+  interna: obterRascunhoMensagem(props.chamadoId, true),
+})
+
+const rascunho = computed(() =>
+  modoInterno.value
+    ? rascunhosDoChamado.value.interna
+    : rascunhosDoChamado.value.publica,
+)
 
 let ativo = true
 let controle = null
+let acompanhamento = null
+let rolarAposEnvio = false
 
-const ocupado = computed(() => carregando.value || rascunho.value.enviando)
-const bloqueado = computed(() => ocupado.value || Boolean(rascunho.value.envio))
+const ocupado = computed(() =>
+  carregando.value ||
+  rascunhosDoChamado.value.publica.enviando ||
+  rascunhosDoChamado.value.interna.enviando,
+)
+
+const bloqueado = computed(() =>
+  ocupado.value || Boolean(rascunho.value.envio),
+)
+
+const podeEnviarNoModo = computed(() =>
+  modoInterno.value ? podeEnviarNotaInterna.value : podeEnviar.value,
+)
+
+const podeConfirmarPendente = computed(() =>
+  Boolean(rascunho.value.envio) &&
+  (!rascunho.value.envio.notaInterna || podeVerNotasInternas.value),
+)
+
+const mostrarFormulario = computed(() =>
+  carregado.value && (podeEnviarNoModo.value || podeConfirmarPendente.value),
+)
+
+function trocarModo(interna) {
+  if (bloqueado.value || (interna && !podeEnviarNotaInterna.value)) return
+
+  modoInterno.value = interna
+}
+
+function ajustarModo() {
+  if (
+    modoInterno.value &&
+    (
+      !podeVerNotasInternas.value ||
+      (!podeEnviarNotaInterna.value && !rascunho.value.envio)
+    )
+  ) {
+    modoInterno.value = false
+  }
+}
 
 function endereco(cursor = null) {
   const parametros = new URLSearchParams({
@@ -54,97 +131,185 @@ function mensagemValida(mensagem) {
     typeof mensagem.conteudo === 'string' &&
     typeof mensagem.autorNome === 'string' &&
     typeof mensagem.minhaMensagem === 'boolean' &&
+    typeof mensagem.notaInterna === 'boolean' &&
     typeof mensagem.dataEnvio === 'string' &&
     Number.isFinite(Date.parse(mensagem.dataEnvio))
   )
 }
 
-async function carregar(anteriores = false) {
-  controle?.abort()
+async function consultarPagina(cursor, sinal) {
+  const resposta = await requisitarApi(endereco(cursor), {
+    cache: 'no-store',
+    signal: sinal,
+  })
 
+  if (!resposta.ok) {
+    const falha = new Error(`Falha na consulta: HTTP ${resposta.status}`)
+    falha.status = resposta.status
+    throw falha
+  }
+
+  const dados = await resposta.json()
+
+  if (
+    !dados ||
+    !Array.isArray(dados.mensagens) ||
+    !dados.mensagens.every(mensagemValida) ||
+    typeof dados.podeEnviar !== 'boolean' ||
+    typeof dados.podeVerNotasInternas !== 'boolean' ||
+    typeof dados.podeEnviarNotaInterna !== 'boolean' ||
+    (!dados.podeVerNotasInternas &&
+      (dados.podeEnviarNotaInterna ||
+        dados.mensagens.some((item) => item.notaInterna))) ||
+    typeof dados.temAnteriores !== 'boolean' ||
+    ![1, 2, 3, 4, 5].includes(dados.situacao) ||
+    (dados.temAnteriores &&
+      (!Number.isSafeInteger(dados.proximoAntesDe) || dados.proximoAntesDe <= 0))
+  ) {
+    throw new Error('Resposta de conversa inválida.')
+  }
+
+  return dados
+}
+
+async function carregar(anteriores = false, automatica = false) {
+  controle?.abort()
   const atual = new AbortController()
   controle = atual
 
+  const tinhaLista = carregado.value
+  const antigas = [...mensagens.value]
+  const idsAntigos = new Set(antigas.map((item) => item.id))
+  const viaNotas = podeVerNotasInternas.value
   const cursor = anteriores ? antesDe.value : null
-  const altura = lista.value?.scrollHeight ?? 0
-  const topo = lista.value?.scrollTop ?? 0
 
-  carregando.value = true
-  erro.value = ''
+  carregando.value = !automatica
+  atualizandoAutomaticamente.value = automatica
+  if (!automatica) erro.value = ''
 
   try {
-    const resposta = await requisitarApi(endereco(cursor), {
-      cache: 'no-store',
-      signal: atual.signal,
-    })
+    let dados = await consultarPagina(cursor, atual.signal)
+    if (atual.signal.aborted) return null
 
-    if (atual.signal.aborted) return
+    let recebidas = [...dados.mensagens]
+    const mudouVisibilidade = viaNotas !== dados.podeVerNotasInternas
 
-    if (!resposta.ok) {
-      if (resposta.status === 403 || resposta.status === 404) {
-        mensagens.value = []
-        carregado.value = false
+    if (automatica && antigas.length) {
+      const limite = mudouVisibilidade ? antigas[0].id : antigas.at(-1).id
+
+      while (
+        dados.temAnteriores &&
+        dados.mensagens.length &&
+        dados.mensagens[0].id > limite
+      ) {
+        const primeiroId = dados.mensagens[0].id
+        dados = await consultarPagina(dados.proximoAntesDe, atual.signal)
+        if (atual.signal.aborted) return null
+
+        if (dados.mensagens.length && dados.mensagens[0].id >= primeiroId) {
+          throw new Error('Paginação da conversa inválida.')
+        }
+
+        recebidas = [...dados.mensagens, ...recebidas]
       }
-
-      throw new Error(`Falha na consulta: HTTP ${resposta.status}`)
     }
 
-    const dados = await resposta.json()
+    const altura = lista.value?.scrollHeight ?? 0
+    const topo = lista.value?.scrollTop ?? 0
+    const janela = lista.value?.clientHeight ?? 0
+    const pertoDoFim = altura - topo - janela <= 60
+    const deveRolar = !automatica || !tinhaLista || rolarAposEnvio || pertoDoFim
 
-    if (atual.signal.aborted) return
+    const itens = anteriores || (automatica && tinhaLista)
+      ? [...antigas, ...recebidas]
+      : recebidas
 
-    if (
-      !Array.isArray(dados.mensagens) ||
-      !dados.mensagens.every(mensagemValida) ||
-      typeof dados.podeEnviar !== 'boolean' ||
-      typeof dados.temAnteriores !== 'boolean' ||
-      ![1, 2, 3, 4, 5].includes(dados.situacao) ||
-      (dados.temAnteriores &&
-        (!Number.isSafeInteger(dados.proximoAntesDe) || dados.proximoAntesDe <= 0))
-    ) {
-      throw new Error('Resposta de conversa inválida.')
+    mensagens.value = [...new Map(itens.map((item) => [item.id, item])).values()]
+      .filter((item) => dados.podeVerNotasInternas || !item.notaInterna)
+      .sort((a, b) => a.id - b.id)
+
+    if (!automatica || !tinhaLista || mudouVisibilidade) {
+      antesDe.value = dados.temAnteriores ? dados.proximoAntesDe : null
     }
 
-    const itens = anteriores ? [...dados.mensagens, ...mensagens.value] : dados.mensagens
-
-    mensagens.value = [...new Map(itens.map((item) => [item.id, item])).values()].sort(
-      (a, b) => a.id - b.id,
-    )
-
-    antesDe.value = dados.temAnteriores ? dados.proximoAntesDe : null
     podeEnviar.value = dados.podeEnviar
+    podeVerNotasInternas.value = dados.podeVerNotasInternas
+    podeEnviarNotaInterna.value = dados.podeEnviarNotaInterna
+    ajustarModo()
     situacao.value = dados.situacao
     carregado.value = true
+    erro.value = ''
+
+    if (
+      automatica &&
+      !deveRolar &&
+      mensagens.value.some((item) => !idsAntigos.has(item.id))
+    ) {
+      temNovasMensagens.value = true
+    }
 
     await nextTick()
+    if (atual.signal.aborted) return null
 
-    if (!atual.signal.aborted && lista.value) {
-      lista.value.scrollTop = anteriores
-        ? topo + lista.value.scrollHeight - altura
-        : lista.value.scrollHeight
+    if (lista.value) {
+      if (anteriores) {
+        lista.value.scrollTop = topo + lista.value.scrollHeight - altura
+      } else if (deveRolar) {
+        lista.value.scrollTop = lista.value.scrollHeight
+        temNovasMensagens.value = false
+        rolarAposEnvio = false
+      } else {
+        lista.value.scrollTop = topo
+      }
     }
-  } catch (falha) {
-    if (atual.signal.aborted) return
 
-    podeEnviar.value = false
+    return true
+  } catch (falha) {
+    if (atual.signal.aborted) return null
 
     if (falha instanceof SessaoExpiradaError) {
+      acompanhamento?.parar()
       await router.replace({ name: 'login' })
-      return
+      return null
     }
 
-    erro.value = 'Não foi possível carregar a conversa. Clique em Atualizar para tentar novamente.'
+    const semAcesso = falha.status === 403 || falha.status === 404
+
+    if (semAcesso) {
+      mensagens.value = []
+      carregado.value = false
+      podeVerNotasInternas.value = false
+      acompanhamento?.parar()
+    }
+
+    if (semAcesso || !automatica) {
+      podeEnviar.value = false
+      podeEnviarNotaInterna.value = false
+      ajustarModo()
+    }
+
+    erro.value = automatica
+      ? 'Não foi possível atualizar as mensagens. Tentando novamente...'
+      : 'Não foi possível carregar a conversa. Clique em Atualizar para tentar novamente.'
 
     console.error('Erro ao consultar conversa:', falha)
+    return semAcesso ? null : false
   } finally {
-    if (!atual.signal.aborted) carregando.value = false
+    if (controle === atual) {
+      carregando.value = false
+      atualizandoAutomaticamente.value = false
+    }
   }
 }
 
 async function enviar() {
   const estado = rascunho.value
 
-  if (ocupado.value || (!podeEnviar.value && !estado.envio)) return
+  if (ocupado.value || (!podeEnviarNoModo.value && !podeConfirmarPendente.value)) return
+
+  const notaInterna = estado.envio?.notaInterna ?? modoInterno.value
+
+  if (notaInterna && !podeVerNotasInternas.value) return
 
   const conteudo = estado.envio?.conteudo ?? estado.texto.trim()
 
@@ -172,6 +337,7 @@ async function enviar() {
     estado.envio ??= {
       conteudo,
       idEnvio: crypto.randomUUID(),
+      notaInterna,
     }
 
     const resposta = await requisitarApi(url, {
@@ -197,12 +363,21 @@ async function enviar() {
 
     const mensagem = await resposta.json()
 
-    if (!mensagemValida(mensagem)) {
+    if (
+      !mensagemValida(mensagem) ||
+      mensagem.notaInterna !== notaInterna ||
+      mensagem.conteudo !== conteudo ||
+      !mensagem.minhaMensagem
+    ) {
       throw new Error('Confirmação de envio inválida.')
     }
 
     estado.texto = ''
     estado.envio = null
+
+    if (ativo && estado === rascunho.value) {
+      rolarAposEnvio
+    }
   } catch (falha) {
     if (falha instanceof SessaoExpiradaError) {
       if (ativo && email === usuarioAtual.value?.email) {
@@ -224,24 +399,91 @@ async function enviar() {
 watch(
   [() => props.chamadoId, () => props.visao, () => usuarioAtual.value?.email],
   () => {
+    acompanhamento?.parar()
+
     mensagens.value = []
     carregado.value = false
     podeEnviar.value = false
+    podeVerNotasInternas.value = false
+    podeEnviarNotaInterna.value = false
+    modoInterno.value = false
     situacao.value = null
     antesDe.value = null
-    rascunho.value = obterRascunhoMensagem(props.chamadoId)
+    temNovasMensagens.value = false
+    rolarAposEnvio = false
+
+    rascunhosDoChamado.value = {
+      publica: obterRascunhoMensagem(props.chamadoId),
+      interna: obterRascunhoMensagem(props.chamadoId, true),
+    }
+
+    acompanhamento = acompanharConversa({
+      chamadoId: props.chamadoId,
+      visao: props.visao,
+
+      atualizar: () => carregar(false, true),
+
+      podeAtualizar: () =>
+        props.ativa &&
+        !document.hidden &&
+        !ocupado.value &&
+        !atualizandoAutomaticamente.value,
+
+      aoEstado: (estado) => {
+        estadoTempoReal.value = estado
+      },
+    })
+
     carregar()
   },
   { immediate: true },
 )
 
-watch([rascunho, () => rascunho.value.enviando], ([estado, agora], [anterior, antes]) => {
-  if (estado === anterior && antes && !agora && ativo) carregar()
+watch(
+  [
+    rascunhosDoChamado,
+    () => rascunhosDoChamado.value.publica.enviando,
+    () => rascunhosDoChamado.value.interna.enviando,
+  ],
+  ([estado, publica, interna], [anterior, antesPublica, antesInterna]) => {
+    if (
+      estado === anterior &&
+      ativo &&
+      ((antesPublica && !publica) || (antesInterna && !interna))
+    ) {
+      acompanhamento?.solicitar()
+    }
+  },
+)
+
+watch([ocupado, atualizandoAutomaticamente], () => {
+  acompanhamento?.retomar()
+})
+
+watch(
+  () => props.ativa,
+  (ativa) => {
+    if (ativa) acompanhamento?.solicitar()
+  },
+  { flush: 'post' },
+)
+
+function aoMudarVisibilidade() {
+  if (!document.hidden) {
+    acompanhamento?.solicitar()
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('visibilitychange', aoMudarVisibilidade)
 })
 
 onBeforeUnmount(() => {
   ativo = false
   controle?.abort()
+  acompanhamento?.parar()
+
+  document.removeEventListener('visibilitychange', aoMudarVisibilidade)
 })
 </script>
 
@@ -272,6 +514,13 @@ onBeforeUnmount(() => {
       >
         Conversa
       </h2>
+
+      <span
+        role="status"
+        class="hd:mr-auto hd:text-xs hd:text-slate-500"
+      >
+        {{ rotulosTempoReal[estadoTempoReal]}}
+      </span>
 
       <button type="button" :disabled="ocupado" class="botao-atualizar" @click="carregar()">
         <RefreshCw :size="16" :class="{ 'hd:animate-spin': carregando }" aria-hidden="true" />
@@ -315,14 +564,30 @@ onBeforeUnmount(() => {
             {{ obterIniciais(mensagem.autorNome) }}
           </span>
 
-          <div class="balao" :class="{ proprio: mensagem.minhaMensagem }">
-            <p class="autor-mensagem">
-              {{ mensagem.autorNome || 'Usuário' }}
+          <div
+            class="balao"
+            :class="{
+              proprio: mensagem.minhaMensagem,
+              interna: mensagem.notaInterna,
+            }"
+          >
+            <div class="cabecalho-mensagem">
+              <p class="autor-mensagem">
+                {{ mensagem.autorNome || 'Usuário' }}
 
-              <span v-if="mensagem.minhaMensagem" class="hd:ml-1 hd:font-normal hd:text-marca">
-                (você)
+                <span
+                  v-if="mensagem.minhaMensagem"
+                  class="hd:ml-1 hd:font-normal hd:text-marca"
+                >
+                  (você)
+                </span>
+              </p>
+
+              <span v-if="mensagem.notaInterna" class="etiqueta-interna">
+                <Lock :size="13" aria-hidden="true" />
+                Nota interna
               </span>
-            </p>
+            </div>
 
             <p class="conteudo hd:mb-0 hd:mt-2 hd:text-sm hd:leading-6 hd:text-slate-700">
               {{ mensagem.conteudo }}
@@ -339,17 +604,56 @@ onBeforeUnmount(() => {
       </ol>
     </div>
 
+    <button
+      v-if="temNovasMensagens"
+      type="button"
+      class="botao-atualizar hd:mt-3"
+      @click="irParaFim"
+    >
+      Novas mensagens - ir para o fim
+    </button>
+
     <p v-if="rascunho.erro" role="alert" class="hd:mt-4 hd:text-sm hd:text-red-700">
       {{ rascunho.erro }}
     </p>
 
     <form
-      v-if="carregado && (podeEnviar || rascunho.envio)"
+      v-if="mostrarFormulario"
       class="compositor-conversa"
+      :class="{ 'modo-interno': modoInterno }"
       @submit.prevent="enviar"
     >
-      <label :for="campoId" class="hd:mb-2 hd:block hd:text-sm hd:font-semibold hd:text-titulo">
-        Sua mensagem
+      <div
+        role="group"
+        aria-label="Tipo de mensagem"
+        class="tipos-mensagem"
+      >
+        <button
+          type="button"
+          :aria-pressed="!modoInterno"
+          :disabled="bloqueado"
+          :class="{ selecionado: !modoInterno }"
+          @click="trocarModo(false)"
+        >
+          <MessageSquare :size="17" aria-hidden="true" />
+          Responder ao usuário
+        </button>
+
+        <button
+          v-if="podeEnviarNotaInterna || modoInterno"
+          type="button"
+          :aria-pressed="modoInterno"
+          :disabled="bloqueado"
+          :class="{ selecionado: modoInterno }"
+          @click="trocarModo(true)"
+        >
+          <Lock :size="17" aria-hidden="true" />
+          Nota interna
+        </button>
+      </div>
+
+      <label :for="campoId" class="hd:sr-only">
+        {{ modoInterno ? 'Sua nota interna' : 'Sua resposta pública' }}
       </label>
 
       <textarea
@@ -358,20 +662,43 @@ onBeforeUnmount(() => {
         :disabled="bloqueado"
         maxlength="4000"
         rows="3"
-        placeholder="Escreva uma mensagem para acompanhar o atendimento..."
+        :placeholder="
+          modoInterno
+            ? 'Escreva uma nota para a equipe de TI...'
+            : 'Escreva uma resposta para acompanhar o atendimento...'
+        "
         class="campo-mensagem"
       />
 
       <div class="hd:mt-2 hd:flex hd:items-center hd:justify-between hd:gap-3">
-        <span class="hd:text-xs hd:text-slate-500"> {{ rascunho.texto.length }}/4000 </span>
+        <div class="visibilidade-mensagem">
+          <span class="aviso-visibilidade">
+            <Lock v-if="modoInterno" :size="14" aria-hidden="true" />
 
-        <button type="submit" :disabled="ocupado || !rascunho.texto.trim()" class="botao-enviar">
+            {{
+              modoInterno
+                ? 'Visível apenas para a equipe de TI'
+                : 'Visível para o solicitante e a equipe de TI'
+            }}
+          </span>
+
+          <span class="hd:text-xs hd:text-slate-500">
+            {{ rascunho.texto.length }}/4000
+          </span>
+        </div>
+
+        <button
+          type="submit"
+          :disabled="ocupado || !rascunho.texto.trim()"
+          class="botao-enviar"
+        >
           <LoaderCircle
             v-if="rascunho.enviando"
             :size="17"
             class="hd:animate-spin"
             aria-hidden="true"
           />
+          <Lock v-else-if="modoInterno" :size="17" aria-hidden="true" />
           <Send v-else :size="17" aria-hidden="true" />
 
           {{
@@ -379,7 +706,9 @@ onBeforeUnmount(() => {
               ? 'Enviando...'
               : rascunho.envio
                 ? 'Confirmar envio'
-                : 'Enviar mensagem'
+                : modoInterno
+                  ? 'Salvar nota interna'
+                  : 'Enviar mensagem'
           }}
         </button>
       </div>
@@ -535,5 +864,99 @@ button:disabled,
 textarea:disabled {
   cursor: not-allowed;
   opacity: 0.6;
+}
+
+.balao.interna {
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+
+.cabecalho-mensagem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.etiqueta-interna {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 3px 8px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tipos-mensagem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid #dbe3ef;
+}
+
+.tipos-mensagem button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: 8px 6px;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tipos-mensagem button.selecionado {
+  border-bottom-color: #005cff;
+  color: #1e40af;
+}
+
+.compositor-conversa.modo-interno {
+  background: #fffbeb;
+  border-color: #fcd34d;
+}
+
+.modo-interno .tipos-mensagem {
+  border-bottom-color: #fde68a;
+}
+
+.modo-interno .tipos-mensagem button.selecionado {
+  color: #92400e;
+  border-bottom-color: #d97706;
+}
+
+.modo-interno .botao-enviar {
+  background: #f59e0b;
+  border-color: #f59e0b;
+  color: #451a03;
+}
+
+.modo-interno .botao-enviar:hover:not(:disabled) {
+  background: #d97706;
+}
+
+.visibilidade-mensagem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.aviso-visibilidade {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #475569;
+}
+
+.modo-interno .aviso-visibilidade {
+  color: #92400e;
 }
 </style>

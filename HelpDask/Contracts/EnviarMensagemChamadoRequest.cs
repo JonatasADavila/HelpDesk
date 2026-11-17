@@ -9,5 +9,6 @@ namespace HelpDask.Contracts
         public string Conteudo { get; set; } = string.Empty;
 
         public Guid IdEnvio { get; set; }
+        public bool NotaInterna { get; set; }
     }
 }
