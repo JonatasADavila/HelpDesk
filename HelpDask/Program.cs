@@ -92,6 +92,7 @@ namespace HelpDask
             });
 
             builder.Services.AddScoped<CriacaoChamadoService>();
+            builder.Services.AddSingleton<ArmazenamentoAnexos>();
 
             var app = builder.Build();
 

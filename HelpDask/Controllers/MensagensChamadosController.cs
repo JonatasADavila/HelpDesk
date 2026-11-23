@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using HelpDask.Hubs;
 using Microsoft.AspNetCore.SignalR;
+using HelpDask.Services;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace HelpDask.Controllers
 {
@@ -23,15 +25,18 @@ namespace HelpDask.Controllers
         private readonly HelpDaskContext _context;
         private readonly IHubContext<ConversasHub> _conversas;
         private readonly ILogger<MensagensChamadosController> _logger;
+        private readonly ArmazenamentoAnexos _armazenamentoAnexos;
 
         public MensagensChamadosController(
             HelpDaskContext context,
             IHubContext<ConversasHub> conversas,
-            ILogger<MensagensChamadosController> logger)
+            ILogger<MensagensChamadosController> logger,
+            ArmazenamentoAnexos armazenamentoAnexos)
         {
             _context = context;
             _conversas = conversas;
             _logger = logger;
+            _armazenamentoAnexos = armazenamentoAnexos;
         }
 
         private async Task AvisarConversaAsync(MensagemChamado mensagem)
@@ -87,7 +92,16 @@ namespace HelpDask.Controllers
                 mensagem.Conteudo,
                 mensagem.DataEnvio,
                 mensagem.NotaInterna,
-                MinhaMensagem = mensagem.AutorId == usuarioId
+                MinhaMensagem = mensagem.AutorId == usuarioId,
+                Anexos = mensagem.Anexos
+                    .OrderBy(anexo => anexo.Ordem)
+                    .Select(anexo => new
+                    {
+                        anexo.Id,
+                        anexo.NomeOriginal,
+                        anexo.TipoConteudo,
+                        anexo.TamanhoBytes
+                    }) .ToArray()
             };
         }
 
@@ -143,7 +157,16 @@ namespace HelpDask.Controllers
                     mensagem.Conteudo,
                     mensagem.DataEnvio,
                     mensagem.NotaInterna,
-                    MinhaMensagem = mensagem.AutorId == usuarioId
+                    MinhaMensagem = mensagem.AutorId == usuarioId,
+                    Anexos = mensagem.Anexos
+                    .OrderBy(anexo => anexo.Ordem)
+                    .Select(anexo => new
+                    {
+                        anexo.Id,
+                        anexo.NomeOriginal,
+                        anexo.TipoConteudo,
+                        anexo.TamanhoBytes
+                    }).ToArray()
                 })
                 .ToListAsync(HttpContext.RequestAborted);
 
@@ -167,12 +190,151 @@ namespace HelpDask.Controllers
             });
         }
 
+        [HttpGet("anexos/{anexoId:guid}")]
+        public async Task<IActionResult> BaixarAnexo(
+            int id,
+            Guid anexoId,
+            [FromQuery] bool meus = false )
+        {
+            var usuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(usuarioId)) return Unauthorized();
+            if (meus && User.IsInRole(PerfisAcesso.Principal)) return Forbid();
+
+            var administrador = EhAdministrador();
+            var todos = administrador && !meus;
+
+            var anexo = await _context.AnexosMensagens.AsNoTracking()
+                .Where(item => item.Id == anexoId
+                    && item.Mensagem.ChamadoId == id
+                    && (todos || item.Mensagem.Chamado.SolicitanteId == usuarioId)
+                    && (administrador || !item.Mensagem.NotaInterna))
+                .Select(item => new
+                {
+                    item.Id,
+                    item.NomeOriginal,
+                    item.TipoConteudo
+                })
+                .SingleOrDefaultAsync(HttpContext.RequestAborted);
+
+            if (anexo is null) return NotFound();
+
+            var arquivo = _armazenamentoAnexos.AbrirLeitura(anexo.Id);
+
+            if (arquivo is null) return NotFound();
+
+            Response.Headers.CacheControl = "private, no-store";
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+            return File(
+                arquivo,
+                anexo.TipoConteudo,
+                anexo.NomeOriginal,
+                enableRangeProcessing: false);
+        }
+
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Enviar(
+        public Task<IActionResult> Enviar(
+    int id,
+    [FromBody] EnviarMensagemChamadoRequest dados,
+    [FromQuery] bool meus = false)
+        {
+            return GravarMensagemAsync(
+                id, dados, meus, Array.Empty<AnexoPreparado>());
+        }
+
+        [HttpPost("com-anexos")]
+        [Consumes("multipart/form-data")]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(33 * 1024 * 1024)]
+        [RequestFormLimits(MultipartBodyLengthLimit = 33 * 1024 * 1024)]
+        public async Task<IActionResult> EnviarComAnexos(
             int id,
-            [FromBody] EnviarMensagemChamadoRequest dados,
+            [FromForm] EnviarMensagemComAnexosRequest dados,
             [FromQuery] bool meus = false)
+        {
+            var usuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(usuarioId)) return Unauthorized();
+            if (meus && User.IsInRole(PerfisAcesso.Principal)) return Forbid();
+            if (dados.NotaInterna && !EhAdministrador()) return Forbid();
+
+            if (dados.IdEnvio == Guid.Empty)
+                return BadRequest(new
+                {
+                    mensagem = "O identificador do envio é obrigatório."
+                });
+
+            var todos = EhAdministrador() && !meus;
+
+            var visivel = await _context.Chamados.AsNoTracking()
+                .AnyAsync(chamado => chamado.Id == id
+                    && (todos || chamado.SolicitanteId == usuarioId),
+                    HttpContext.RequestAborted);
+
+            if (!visivel) return NotFound();
+
+            var administrador = EhAdministrador();
+
+            var envioAnterior = await _context.MensagensChamados.AsNoTracking()
+                .AnyAsync(item => item.ChamadoId == id
+                    && item.AutorId == usuarioId
+                    && item.IdEnvio == dados.IdEnvio
+                    && (administrador || !item.NotaInterna),
+                    HttpContext.RequestAborted);
+
+            List<AnexoPreparado> anexos;
+
+            try
+            {
+                anexos = await ValidadorAnexos.PrepararAsync(
+                    dados.Arquivos,
+                    HttpContext.RequestAborted,
+                    permitirMp3Anterior: envioAnterior);
+            }
+            catch (InvalidDataException falha)
+            {
+                return BadRequest(new { mensagem = falha.Message });
+            }
+
+            var mensagem = new EnviarMensagemChamadoRequest
+            {
+                Conteudo = dados.Conteudo ?? string.Empty,
+                IdEnvio = dados.IdEnvio,
+                NotaInterna = dados.NotaInterna
+            };
+
+            return await GravarMensagemAsync(id, mensagem, meus, anexos);
+        }
+
+        private static bool AnexosConferem(
+            MensagemChamado mensagem,
+            IReadOnlyList<AnexoPreparado> recebidos)
+        {
+            var gravados = mensagem.Anexos
+                .OrderBy(anexo => anexo.Ordem)
+                .ToList();
+
+            if (gravados.Count != recebidos.Count) return false;
+
+            for (var i = 0; i < gravados.Count; i++)
+            {
+                if (gravados[i].NomeOriginal != recebidos[i].NomeOriginal
+                    || gravados[i].TipoConteudo != recebidos[i].TipoConteudo
+                    || gravados[i].TamanhoBytes != recebidos[i].Conteudo.LongLength
+                    || gravados[i].Sha256 != recebidos[i].Sha256)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private async Task<IActionResult> GravarMensagemAsync(
+            int id,
+            EnviarMensagemChamadoRequest dados,
+            bool meus,
+            IReadOnlyList<AnexoPreparado> anexos)
         {
             var usuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -181,72 +343,59 @@ namespace HelpDask.Controllers
 
             var conteudo = dados.Conteudo?.Trim() ?? string.Empty;
 
-            if (conteudo.Length == 0 || conteudo.Length > 4000)
+            if ((conteudo.Length == 0 && anexos.Count == 0) ||
+                conteudo.Length > 4000)
             {
                 return BadRequest(new
                 {
-                    mensagem = "Escreva uma mensagem até 4000 caracteres."
+                    mensagem = "Escreva uma mensagem de até 4000 caracteres ou envie um anexo."
                 });
             }
 
             if (dados.IdEnvio == Guid.Empty)
-            {
                 return BadRequest(new
                 {
-                    mensagem = "O indentificador do envio é obrigatório."
+                    mensagem = "O identificador do envio é obrigatório."
                 });
-            }
 
-            if (dados.NotaInterna && !EhAdministrador())
-            {
-                return StatusCode(StatusCodes.Status403Forbidden, new
-                {
-                    mensagem = "sua conta não tem acesso às notas internas."
-                });
-            }
+            if (dados.NotaInterna && !EhAdministrador()) return Forbid();
 
             await using var transacao = await _context.Database
                 .BeginTransactionAsync(HttpContext.RequestAborted);
 
             var todos = EhAdministrador() && !meus;
 
-            // Mantém o chamado bloqueado durante o envio para impedir
-            // que uma mensagem seja gravada após o fechamento.
             var chamado = await _context.Chamados
                 .FromSqlInterpolated($"""
-                    SELECT * FROM "Chamados"
-                    WHERE "Id" = {id}
-                      AND ({todos} OR "SolicitanteId" = {usuarioId})
-                    FOR UPDATE
-                    """)
+            SELECT * FROM "Chamados"
+            WHERE "Id" = {id}
+              AND ({todos} OR "SolicitanteId" = {usuarioId})
+            FOR UPDATE
+            """)
                 .AsNoTracking()
                 .SingleOrDefaultAsync(HttpContext.RequestAborted);
 
             if (chamado is null) return NotFound();
 
             var existente = await _context.MensagensChamados.AsNoTracking()
+                .Include(mensagem => mensagem.Anexos)
                 .SingleOrDefaultAsync(mensagem =>
-                mensagem.ChamadoId == id
-                && mensagem.AutorId == usuarioId
-                && mensagem.IdEnvio == dados.IdEnvio,
-                HttpContext.RequestAborted);
+                    mensagem.ChamadoId == id
+                    && mensagem.AutorId == usuarioId
+                    && mensagem.IdEnvio == dados.IdEnvio,
+                    HttpContext.RequestAborted);
 
             if (existente is not null)
             {
-                if (existente.NotaInterna && !EhAdministrador())
-                {
-                    return StatusCode(StatusCodes.Status403Forbidden, new
-                    {
-                        mensagem = "Sua conta não tem acesso às notas internas."
-                    });
-                }
+                if (existente.NotaInterna && !EhAdministrador()) return Forbid();
 
                 if (existente.Conteudo != conteudo
-                    || existente.NotaInterna != dados.NotaInterna)
+                    || existente.NotaInterna != dados.NotaInterna
+                    || !AnexosConferem(existente, anexos))
                 {
                     return Conflict(new
                     {
-                        mensagem = "Este identificador já foi usando em outra mensagem."
+                        mensagem = "Este identificador já foi usado em outra mensagem ou com outros anexos."
                     });
                 }
 
@@ -254,27 +403,23 @@ namespace HelpDask.Controllers
                 return Ok(ExibirMensagem(existente, usuarioId));
             }
 
-            if(chamado.Situacao == SituacaoChamado.Fechado)
-            {
+            if (chamado.Situacao == SituacaoChamado.Fechado)
                 return Conflict(new
                 {
-                    mensagem = "o chamado está fechado e não aceita novas mensagens."
+                    mensagem = "O chamado está fechado e não aceita novas mensagens."
                 });
-            }
 
             var autorizado = dados.NotaInterna
-                ? PodeEnviarNotaInterna (chamado, usuarioId)
+                ? PodeEnviarNotaInterna(chamado, usuarioId)
                 : PodeEnviar(chamado, usuarioId);
 
             if (!autorizado)
-            {
                 return StatusCode(StatusCodes.Status403Forbidden, new
                 {
                     mensagem = dados.NotaInterna
                         ? "Somente o responsável pode registrar notas internas."
-                        : "Somente o solicitante e o responável podem enviar mensagens."
+                        : "Somente o solicitante e o responsável podem enviar mensagens."
                 });
-            }
 
             var autor = await _context.Users.AsNoTracking()
                 .Where(usuario => usuario.Id == usuarioId)
@@ -296,10 +441,79 @@ namespace HelpDask.Controllers
                 IdEnvio = dados.IdEnvio
             };
 
-            _context.MensagensChamados.Add(nova);
+            var salvos = new List<Guid>();
+            var tentouConfirmar = false;
 
-            await _context.SaveChangesAsync(HttpContext.RequestAborted);
-            await transacao.CommitAsync(HttpContext.RequestAborted);
+            try
+            {
+                var ordem = 0;
+
+                foreach (var arquivo in anexos)
+                {
+                    var anexo = new AnexoMensagem
+                    {
+                        NomeOriginal = arquivo.NomeOriginal,
+                        TipoConteudo = arquivo.TipoConteudo,
+                        TamanhoBytes = arquivo.Conteudo.LongLength,
+                        Sha256 = arquivo.Sha256,
+                        Ordem = ordem++
+                    };
+
+                    await _armazenamentoAnexos.SalvarAsync(
+                        anexo.Id, arquivo.Conteudo, HttpContext.RequestAborted);
+
+                    salvos.Add(anexo.Id);
+                    nova.Anexos.Add(anexo);
+                }
+
+                _context.MensagensChamados.Add(nova);
+
+                await _context.SaveChangesAsync(HttpContext.RequestAborted);
+                tentouConfirmar = true;
+                await transacao.CommitAsync(HttpContext.RequestAborted);
+            }
+            catch (Exception falha)
+            {
+                if (!tentouConfirmar)
+                {
+                    try
+                    {
+                        await transacao.RollbackAsync(CancellationToken.None);
+                    }
+                    catch (Exception falhaRollback)
+                    {
+                        _logger.LogError(
+                            falhaRollback,
+                            "Falha ao desfazer o envio do chamado {ChamadoId}.",
+                            id);
+                    }
+
+                    foreach (var anexoId in salvos)
+                    {
+                        try
+                        {
+                            _armazenamentoAnexos.Excluir(anexoId);
+                        }
+                        catch (Exception falhaLimpeza)
+                        {
+                            _logger.LogError(
+                                falhaLimpeza,
+                                "Falha ao remover o anexo não confirmado {AnexoId}.",
+                                anexoId);
+                        }
+                    }
+                }
+                else
+                {
+                    _logger.LogError(
+                        falha,
+                        "Resultado incerto ao confirmar o envio {IdEnvio} do chamado {ChamadoId}. Os arquivos foram preservados para conferência.",
+                        dados.IdEnvio,
+                        id);
+                }
+
+                throw;
+            }
 
             await AvisarConversaAsync(nova);
 

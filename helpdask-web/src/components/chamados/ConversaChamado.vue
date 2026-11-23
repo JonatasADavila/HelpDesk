@@ -1,7 +1,7 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { LoaderCircle, Lock, MessageSquare, RefreshCw, Send } from 'lucide-vue-next'
+import { LoaderCircle, Lock, MessageSquare, Paperclip, RefreshCw, Send, X } from 'lucide-vue-next'
 import { requisitarApi, SessaoExpiradaError } from '../../services/api'
 import { usuarioAtual } from '../../services/sessao'
 import { obterRascunhoMensagem } from '../../services/rascunhosMensagem'
@@ -9,6 +9,16 @@ import { formatarData } from '../../utils/formatarData'
 import { obterIniciais } from '../../utils/iniciais'
 import { corAvatar } from '../../utils/corAvatar'
 import { acompanharConversa } from '../../services/acompanharConversa'
+import AnexosMensagem from './AnexosMensagem.vue'
+import {
+  FORMATOS_ACEITOS,
+  anexosValidos,
+  anexosConferem,
+  formatarTamanhoArquivo,
+  montarEnvioMensagem,
+  nomeDoArquivo,
+  validarArquivos,
+} from '../../utils/anexosMensagem'
 
 const props = defineProps({
   chamadoId: { type: Number, required: true },
@@ -21,6 +31,7 @@ const router = useRouter()
 const tituloId = useId()
 const campoId = useId()
 const lista = ref(null)
+const seletorArquivos = ref(null)
 const mensagens = ref([])
 const carregando = ref(false)
 const carregado = ref(false)
@@ -111,15 +122,20 @@ function ajustarModo() {
   }
 }
 
-function endereco(cursor = null) {
+function endereco(cursor = null, comAnexos = false) {
   const parametros = new URLSearchParams({
     meus: String(props.visao === 'meus'),
   })
 
-  if (cursor !== null) parametros.set('antesDe', String(cursor))
+  if (cursor !== null) {
+    parametros.set('antesDe', String(cursor))
+  }
 
   return (
-    '/api/chamados/' + encodeURIComponent(props.chamadoId) + '/mensagens?' + parametros.toString()
+    '/api/chamados/' + encodeURIComponent(props.chamadoId) +
+    '/mensagens' +
+    (comAnexos ? '/com-anexos' : '') +
+    '?' + parametros.toString()
   )
 }
 
@@ -133,7 +149,8 @@ function mensagemValida(mensagem) {
     typeof mensagem.minhaMensagem === 'boolean' &&
     typeof mensagem.notaInterna === 'boolean' &&
     typeof mensagem.dataEnvio === 'string' &&
-    Number.isFinite(Date.parse(mensagem.dataEnvio))
+    Number.isFinite(Date.parse(mensagem.dataEnvio)) &&
+    anexosValidos(mensagem.anexos)
   )
 }
 
@@ -302,26 +319,61 @@ async function carregar(anteriores = false, automatica = false) {
   }
 }
 
+function selecionarArquivos(evento) {
+  const escolhidos = Array.from(evento.target.files ?? [])
+    .map((arquivo) => markRaw(arquivo))
+
+  evento.target.value = ''
+
+  if (bloqueado.value || escolhidos.length === 0) return
+
+  try {
+    const arquivos = [...rascunho.value.arquivos, ...escolhidos]
+
+    validarArquivos(arquivos)
+
+    rascunho.value.arquivos = arquivos
+    rascunho.value.erro = ''
+  } catch (falha) {
+    rascunho.value.erro = falha.message
+  }
+}
+
+function removerArquivo(indice) {
+  if (bloqueado.value) return
+
+  rascunho.value.arquivos = rascunho.value.arquivos
+    .filter((_, posicao) => posicao !== indice)
+
+  rascunho.value.erro = ''
+}
+
 async function enviar() {
   const estado = rascunho.value
 
-  if (ocupado.value || (!podeEnviarNoModo.value && !podeConfirmarPendente.value)) return
+  if (
+    ocupado.value ||
+    (!podeEnviarNoModo.value && !podeConfirmarPendente.value)
+  ) return
 
   const notaInterna = estado.envio?.notaInterna ?? modoInterno.value
 
   if (notaInterna && !podeVerNotasInternas.value) return
 
   const conteudo = estado.envio?.conteudo ?? estado.texto.trim()
+  const arquivos = estado.envio?.arquivos ?? estado.arquivos
 
-  if (!conteudo || conteudo.length > 4000) return
+  if ((!conteudo && arquivos.length === 0) || conteudo.length > 4000) return
 
-  const url = endereco()
+  const url = endereco(null, arquivos.length > 0)
   const email = usuarioAtual.value?.email
 
   estado.enviando = true
   estado.erro = ''
 
   try {
+    if(!estado.envio) validarArquivos(arquivos)
+
     const respostaToken = await requisitarApi('/api/seguranca/csrf', {
       cache: 'no-store',
     })
@@ -332,21 +384,28 @@ async function enviar() {
 
     if (!dadosToken.token) throw new Error('Token CSRF não retornado.')
 
-    if (!ativo || estado !== rascunho.value || email !== usuarioAtual.value?.email) return
+    if (
+      !ativo ||
+      estado !== rascunho.value ||
+      email !== usuarioAtual.value?.email
+    ) return
 
     estado.envio ??= {
       conteudo,
       idEnvio: crypto.randomUUID(),
       notaInterna,
+      arquivos: [...arquivos],
     }
+
+    const envioHttp = montarEnvioMensagem(estado.envio)
 
     const resposta = await requisitarApi(url, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
+        ...envioHttp.headers,
         'X-CSRF-TOKEN': dadosToken.token,
       },
-      body: JSON.stringify(estado.envio),
+      body: envioHttp.body,
     })
 
     if (!resposta.ok) {
@@ -356,7 +415,9 @@ async function enviar() {
         estado.envio = null
       }
 
-      estado.erro = problema?.mensagem ?? 'Não foi possível enviar a mensagem. Tente novamente.'
+      estado.erro =
+        problema?.mensagem ??
+        'Não foi possível enviar a mensagem. Tente novamente.'
 
       return
     }
@@ -367,16 +428,18 @@ async function enviar() {
       !mensagemValida(mensagem) ||
       mensagem.notaInterna !== notaInterna ||
       mensagem.conteudo !== conteudo ||
-      !mensagem.minhaMensagem
+      !mensagem.minhaMensagem ||
+      !anexosConferem(mensagem.anexos, arquivos)
     ) {
       throw new Error('Confirmação de envio inválida.')
     }
 
     estado.texto = ''
+    estado.arquivos = []
     estado.envio = null
 
     if (ativo && estado === rascunho.value) {
-      rolarAposEnvio
+      rolarAposEnvio = true
     }
   } catch (falha) {
     if (falha instanceof SessaoExpiradaError) {
@@ -388,7 +451,7 @@ async function enviar() {
 
     estado.erro = estado.envio
       ? 'Não foi possível confirmar o envio. Clique em Confirmar envio para conferir sem duplicar a mensagem.'
-      : 'Não foi possível preparar o envio. Seu texto foi preservado; tente novamente.'
+      : 'Não foi possível preparar o envio. Sua mensagem e os arquivos foram preservados; tente novamente.'
 
     console.error('Erro ao enviar mensagem:', falha)
   } finally {
@@ -589,9 +652,17 @@ onBeforeUnmount(() => {
               </span>
             </div>
 
-            <p class="conteudo hd:mb-0 hd:mt-2 hd:text-sm hd:leading-6 hd:text-slate-700">
+            <p
+               v-if="mensagem.conteudo"
+               class="conteudo hd:mb-0 hd:mt-2 hd:text-sm hd:leading-6 hd:text-slate-700">
               {{ mensagem.conteudo }}
             </p>
+
+            <AnexosMensagem
+              :chamado-id="chamadoId"
+              :visao="visao"
+              :anexos="mensagem.anexos"
+            />
 
             <time
               :datetime="mensagem.dataEnvio"
@@ -670,6 +741,59 @@ onBeforeUnmount(() => {
         class="campo-mensagem"
       />
 
+      <div class="selecao-anexos">
+        <input
+          ref="seletorArquivos"
+          type="file"
+          multiple
+          :accept="FORMATOS_ACEITOS"
+          :disabled="bloqueado"
+          hidden
+          @change="selecionarArquivos"
+        />
+
+        <button
+          type="button"
+          class="botao-atualizar"
+          :disabled="bloqueado"
+          @click="seletorArquivos?.click()"
+        >
+          <Paperclip :size="16" aria-hidden="true" />
+          Anexar arquivos
+        </button>
+
+        <p class="limite-arquivos">
+          Até 3 arquivos de 10 MB cada. PNG, JPG, JPEG, PDF, TXT (UTF-8), MP4 ou EXE.
+        </p>
+
+        <ul
+          v-if="rascunho.arquivos.length"
+          class="arquivos-selecionados"
+          aria-label="Arquivos selecionados para envio"
+        >
+          <li
+            v-for="(arquivo, indice) in rascunho.arquivos"
+            :key="indice"
+          >
+            <Paperclip :size="16" aria-hidden="true" />
+
+            <span>
+              {{ nomeDoArquivo(arquivo) }}
+              <small>{{ formatarTamanhoArquivo(arquivo.size) }}</small>
+            </span>
+
+            <button
+              type="button"
+              :disabled="bloqueado"
+              :aria-label="'Remover ' + nomeDoArquivo(arquivo)"
+              @click="removerArquivo(indice)"
+            >
+              <X :size="16" aria-hidden="true" />
+            </button>
+          </li>
+        </ul>
+      </div>
+
       <div class="hd:mt-2 hd:flex hd:items-center hd:justify-between hd:gap-3">
         <div class="visibilidade-mensagem">
           <span class="aviso-visibilidade">
@@ -689,7 +813,7 @@ onBeforeUnmount(() => {
 
         <button
           type="submit"
-          :disabled="ocupado || !rascunho.texto.trim()"
+          :disabled="ocupado || (!rascunho.texto.trim() && rascunho.arquivos.length === 0)"
           class="botao-enviar"
         >
           <LoaderCircle
@@ -726,6 +850,8 @@ onBeforeUnmount(() => {
     </p>
   </section>
 </template>
+
+
 
 <style scoped>
 .lista-conversa {
@@ -958,5 +1084,66 @@ textarea:disabled {
 
 .modo-interno .aviso-visibilidade {
   color: #92400e;
+}
+
+.selecao-anexos {
+  margin-top: 12px;
+}
+
+.limite-arquivos {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #64748b;
+}
+
+.arquivos-selecionados {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.arquivos-selecionados li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #dbe3ef;
+  border-radius: 8px;
+  background: white;
+  color: #334155;
+}
+
+.arquivos-selecionados li > span {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.arquivos-selecionados small {
+  display: block;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.arquivos-selecionados button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #dbe3ef;
+  border-radius: 6px;
+  padding: 4px;
+  background: white;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.arquivos-selecionados button:hover:not(:disabled) {
+  color: #b91c1c;
+  background: #fef2f2;
 }
 </style>

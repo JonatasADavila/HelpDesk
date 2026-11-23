@@ -22,6 +22,43 @@ namespace HelpDask.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("HelpDask.Models.AnexoMensagem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("MensagemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("NomeOriginal")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("TamanhoBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("TipoConteudo")
+                        .IsRequired()
+                        .HasMaxLength(127)
+                        .HasColumnType("character varying(127)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MensagemId", "Ordem")
+                        .IsUnique();
+
+                    b.ToTable("AnexosMensagens");
+                });
+
             modelBuilder.Entity("HelpDask.Models.Chamado", b =>
                 {
                     b.Property<int>("Id")
@@ -401,6 +438,17 @@ namespace HelpDask.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("HelpDask.Models.AnexoMensagem", b =>
+                {
+                    b.HasOne("HelpDask.Models.MensagemChamado", "Mensagem")
+                        .WithMany("Anexos")
+                        .HasForeignKey("MensagemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Mensagem");
+                });
+
             modelBuilder.Entity("HelpDask.Models.Chamado", b =>
                 {
                     b.HasOne("HelpDask.Models.Usuario", "Responsavel")
@@ -531,6 +579,11 @@ namespace HelpDask.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("HelpDask.Models.MensagemChamado", b =>
+                {
+                    b.Navigation("Anexos");
                 });
 #pragma warning restore 612, 618
         }

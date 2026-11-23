@@ -18,6 +18,7 @@ export function obterRascunhoMensagem(chamadoId, notaInterna = false) {
       chave,
       reactive({
         texto: '',
+        arquivos: [],
         envio: null,
         enviando: false,
         erro: '',

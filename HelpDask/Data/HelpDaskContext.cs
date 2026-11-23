@@ -22,9 +22,40 @@ namespace HelpDask.Data
 
         public DbSet<MensagemChamado> MensagensChamados { get; set; }
 
+        public DbSet<AnexoMensagem> AnexosMensagens { get; set; }
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+
+            builder.Entity<AnexoMensagem>()
+                .Property(anexo => anexo.Id)
+                .ValueGeneratedNever();
+
+            builder.Entity<AnexoMensagem>()
+                .HasOne(anexo => anexo.Mensagem)
+                .WithMany(mensagem => mensagem.Anexos)
+                .HasForeignKey(anexo => anexo.MensagemId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<AnexoMensagem>()
+                .Property(anexo => anexo.NomeOriginal)
+                .IsRequired()
+                .HasMaxLength(255);
+
+            builder.Entity<AnexoMensagem>()
+                .Property(anexo => anexo.TipoConteudo)
+                .IsRequired()
+                .HasMaxLength(127);
+
+            builder.Entity<AnexoMensagem>()
+                .Property(anexo => anexo.Sha256)
+                .IsRequired()
+                .HasMaxLength(64);
+
+            builder.Entity<AnexoMensagem>()
+                .HasIndex(anexo => new { anexo.MensagemId, anexo.Ordem })
+                .IsUnique();
 
             builder.Entity<MensagemChamado>()
                 .HasOne(mensagem => mensagem.Chamado)

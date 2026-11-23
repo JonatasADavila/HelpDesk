@@ -12,5 +12,6 @@
         public bool NotaInterna { get; set; }
         public DateTimeOffset DataEnvio { get; set; }
         public Guid IdEnvio { get; set; }
+        public ICollection<AnexoMensagem> Anexos { get; set; } = new List<AnexoMensagem>();
     }
 }
