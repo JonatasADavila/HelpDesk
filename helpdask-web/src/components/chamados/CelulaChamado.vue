@@ -28,6 +28,20 @@ const chamado = computed(() => props.params.data)
 const tipo = computed(() => props.params.colDef.context?.tipo)
 const visao = computed(() => props.params.context?.visao ?? 'todos')
 
+const mensagensNaoLidas = computed(() => {
+  const quantidade = chamado.value?.mensagensNaoLidas
+
+  return Number.isSafeInteger(quantidade) && quantidade > 0
+    ? quantidade
+    : 0
+})
+
+const descricaoNaoLidas = computed(() =>
+  mensagensNaoLidas.value === 1
+    ? '1 mensagem não lida'
+    : `${mensagensNaoLidas.value} mensagens não lidas`,
+ )
+
 const destino = computed(() => ({
   name: 'chamado-detalhes',
   params: { id: chamado.value?.id },
@@ -99,6 +113,10 @@ const etiqueta = computed(() => {
     }
   )
 })
+
+defineExpose({
+  refresh: () => false,
+})
 </script>
 
 <template>
@@ -113,10 +131,21 @@ const etiqueta = computed(() => {
       {{ visao === 'meus' ? 'Nº pessoal' : 'Protocolo' }} #{{ chamado.numeroExibicao }}
     </span>
 
-    <span
-      class="hd:block hd:truncate hd:text-sm hd:leading-5 hd:font-semibold hd:text-titulo hd:hover:text-marca"
-    >
-      {{ chamado.titulo || 'Sem título' }}
+    <span class="hd:flex hd:min-w-0 hd:items-center hd:gap-2">
+      <span
+        class="hd:min-w-0 hd:truncate hd:text-sm hd:leading-5 hd:font-semibold hd:text-titulo hd:hover:text-marca"
+      >
+        {{ chamado.titulo || 'Sem título' }}
+      </span>
+
+      <span
+        v-if="mensagensNaoLidas > 0"
+        :title="descricaoNaoLidas"
+        :aria-label="descricaoNaoLidas"
+        class="hd:inline-flex hd:shrink-0 hd:items-center hd:justify-center hd:rounded-full hd:bg-blue-600 hd:px-2 hd:py-0.5 hd:text-xs hd:font-bold hd:text-white"
+      >
+        {{ mensagensNaoLidas > 99 ? '99+' : mensagensNaoLidas }}
+      </span>
     </span>
   </RouterLink>
 

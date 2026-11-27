@@ -168,6 +168,34 @@ namespace HelpDask.Migrations
                     b.ToTable("HistoricosChamados");
                 });
 
+            modelBuilder.Entity("HelpDask.Models.LeituraChamado", b =>
+                {
+                    b.Property<int>("ChamadoId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UsuarioId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("DataLeitura")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("UltimaMensagemPublicaId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.Property<long>("UltimaNotaInternaId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.HasKey("ChamadoId", "UsuarioId");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("LeituraChamados");
+                });
+
             modelBuilder.Entity("HelpDask.Models.MensagemChamado", b =>
                 {
                     b.Property<long>("Id")
@@ -499,6 +527,25 @@ namespace HelpDask.Migrations
                     b.Navigation("Autor");
 
                     b.Navigation("Chamado");
+                });
+
+            modelBuilder.Entity("HelpDask.Models.LeituraChamado", b =>
+                {
+                    b.HasOne("HelpDask.Models.Chamado", "Chamado")
+                        .WithMany()
+                        .HasForeignKey("ChamadoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("HelpDask.Models.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Chamado");
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("HelpDask.Models.MensagemChamado", b =>

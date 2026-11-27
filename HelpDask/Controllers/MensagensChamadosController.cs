@@ -39,7 +39,9 @@ namespace HelpDask.Controllers
             _armazenamentoAnexos = armazenamentoAnexos;
         }
 
-        private async Task AvisarConversaAsync(MensagemChamado mensagem)
+        private async Task AvisarConversaAsync(
+            MensagemChamado mensagem,
+            string? solicitanteId)
         {
             try
             {
@@ -50,6 +52,17 @@ namespace HelpDask.Controllers
             await _conversas.Clients.Group(grupo).SendAsync(
                 "ConversaAtualizada",
                 mensagem.ChamadoId);
+
+                await _conversas.Clients
+                        .Group(ConversasHub.GrupoListaAdministradores)
+                        .SendAsync("ListaChamadosAtualizada");
+
+                if (!mensagem.NotaInterna && !string.IsNullOrWhiteSpace(solicitanteId))
+                {
+                    await _conversas.Clients
+                        .User(solicitanteId)
+                        .SendAsync("ListaChamadosAtualizada");
+                }
             }
             catch (Exception falha)
             {
@@ -103,6 +116,76 @@ namespace HelpDask.Controllers
                         anexo.TamanhoBytes
                     }) .ToArray()
             };
+        }
+
+        [HttpPost("leitura")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RegistrarLeitura(
+         int id,
+         [FromBody] RegistrarLeituraChamadoRequest dados,
+         [FromQuery] bool meus = false)
+        {
+            var usuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrEmpty(usuarioId))
+                return Unauthorized();
+
+            if (User.IsInRole(PerfisAcesso.Principal) && meus)
+                return Forbid();
+
+            if (dados.UltimaMensagemPublicaId < 0
+                || dados.UltimaNotaInternaId < 0)
+            {
+                return BadRequest("Os identificadores não podem ser negativos.");
+            }
+
+            var administrador = EhAdministrador();
+
+            if (!administrador && dados.UltimaNotaInternaId > 0)
+                return Forbid();
+
+            var todos = administrador && !meus;
+
+            var chamadoVisivel = await _context.Chamados.AnyAsync(
+                chamado => chamado.Id == id
+                && (todos || chamado.SolicitanteId == usuarioId));
+
+            if (!chamadoVisivel)
+                return NotFound();
+
+            if (dados.UltimaMensagemPublicaId > 0)
+            {
+                var mensagemValida = await _context.MensagensChamados
+                    .AnyAsync(mensagem =>
+                        mensagem.ChamadoId == id
+                        && mensagem.Id == dados.UltimaMensagemPublicaId
+                        && !mensagem.NotaInterna);
+
+                if (!mensagemValida)
+                    return BadRequest("A mensagem pública informada é inválida.");
+            }
+
+            if (dados.UltimaNotaInternaId > 0)
+            {
+                var notaValida = await _context.MensagensChamados
+                    .AnyAsync(mensagem =>
+                        mensagem.ChamadoId == id
+                        && mensagem.Id == dados.UltimaNotaInternaId
+                        && mensagem.NotaInterna);
+
+                if (!notaValida)
+                    return BadRequest("A nota interna informada é inválida.");
+            }
+
+            if (dados.UltimaMensagemPublicaId == 0
+                && dados.UltimaNotaInternaId == 0)
+            {
+                return NoContent();
+            }
+
+            await _context.Database.ExecuteSqlInterpolatedAsync($"SELECT registrar_leitura_chamado({id}, {usuarioId}, {dados.UltimaMensagemPublicaId}, {dados.UltimaNotaInternaId});");
+
+            return NoContent();
         }
 
         [HttpGet]
@@ -399,7 +482,7 @@ namespace HelpDask.Controllers
                     });
                 }
 
-                await AvisarConversaAsync(existente);
+                await AvisarConversaAsync(existente, chamado.SolicitanteId);
                 return Ok(ExibirMensagem(existente, usuarioId));
             }
 
@@ -515,7 +598,7 @@ namespace HelpDask.Controllers
                 throw;
             }
 
-            await AvisarConversaAsync(nova);
+            await AvisarConversaAsync(nova, chamado.SolicitanteId);
 
             return StatusCode(
                 StatusCodes.Status201Created,

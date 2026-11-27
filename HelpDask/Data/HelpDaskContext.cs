@@ -24,9 +24,38 @@ namespace HelpDask.Data
 
         public DbSet<AnexoMensagem> AnexosMensagens { get; set; }
 
+        public DbSet<LeituraChamado> LeituraChamados { get; set; }
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+
+            builder.Entity<LeituraChamado>()
+                .HasKey(leitura => new
+                {
+                    leitura.ChamadoId,
+                    leitura.UsuarioId
+                });
+
+            builder.Entity<LeituraChamado>()
+                .HasOne(leitura => leitura.Chamado)
+                .WithMany()
+                .HasForeignKey(leitura => leitura.ChamadoId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<LeituraChamado>()
+                .HasOne(leitura => leitura.Usuario)
+                .WithMany()
+                .HasForeignKey(leitura => leitura.UsuarioId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<LeituraChamado>()
+                .Property(leitura => leitura.UltimaMensagemPublicaId)
+                .HasDefaultValue(0L);
+
+            builder.Entity<LeituraChamado>()
+                .Property(leitura => leitura.UltimaNotaInternaId)
+                .HasDefaultValue(0L);
 
             builder.Entity<AnexoMensagem>()
                 .Property(anexo => anexo.Id)

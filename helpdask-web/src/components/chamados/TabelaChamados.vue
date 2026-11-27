@@ -125,6 +125,15 @@ function abrirDetalhesComTeclado(evento) {
 const colunas = computed(() => [
   {
     field: 'titulo',
+    valueGetter: ({ data }) => ({
+      titulo: data?.titulo ?? '',
+      mensagensNaoLidas: data?.mensagensNaoLidas ?? 0,
+    }),
+    equals: (anterior, atual) =>
+      anterior?.titulo === atual?.titulo &&
+      anterior?.mensagensNaoLidas === atual?.mensagensNaoLidas,
+    comparator: (a, b) =>
+      (a?.titulo ?? '').localeCompare(b?.tutlo ?? '', 'pt-BR'),
     headerName: 'Chamado',
     minWidth: 260,
     flex: 2.4,

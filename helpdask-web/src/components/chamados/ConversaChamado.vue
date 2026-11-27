@@ -19,6 +19,7 @@ import {
   nomeDoArquivo,
   validarArquivos,
 } from '../../utils/anexosMensagem'
+import { acompanharLeitura} from '../../services/acompanharLeitura'
 
 const props = defineProps({
   chamadoId: { type: Number, required: true },
@@ -56,6 +57,7 @@ async function irParaFim() {
   }
 
   temNovasMensagens.value = false
+  acompanhamentoLeitura?.solicitar()
 }
 
 const podeEnviar = ref(false)
@@ -79,6 +81,7 @@ const rascunho = computed(() =>
 let ativo = true
 let controle = null
 let acompanhamento = null
+let acompanhamentoLeitura = null
 let rolarAposEnvio = false
 
 const ocupado = computed(() =>
@@ -103,6 +106,61 @@ const podeConfirmarPendente = computed(() =>
 const mostrarFormulario = computed(() =>
   carregado.value && (podeEnviarNoModo.value || podeConfirmarPendente.value),
 )
+
+function estaNoFimDaConversa() {
+  const elemento = lista.value
+
+  return Boolean(
+    elemento &&
+    elemento.scrollHeight - elemento.scrollTop - elemento.clientHeight <= 2,
+  )
+}
+
+function podeRegistrarLeitura() {
+  return (
+    ativo &&
+    props.ativa &&
+    !document.hidden &&
+    carregado.value &&
+    !ocupado.value &&
+    !atualizandoAutomaticamente.value &&
+    !erro.value &&
+    estaNoFimDaConversa()
+  )
+}
+
+function obterMarcadoresLeitura() {
+  let ultimaMensagemPublicaId = 0
+  let ultimaNotaInternaId = 0
+
+  for (const mensagem of mensagens.value) {
+    if (mensagem.notaInterna) {
+      if (podeVerNotasInternas.value) {
+        ultimaNotaInternaId = Math.max(
+          ultimaNotaInternaId,
+          mensagem.id,
+        )
+      }
+    } else {
+      ultimaMensagemPublicaId = Math.max(
+        ultimaMensagemPublicaId,
+        mensagem.id,
+      )
+    }
+  }
+
+  return {
+    ultimaMensagemPublicaId,
+    ultimaNotaInternaId,
+  }
+}
+
+function aoRolarConversa() {
+  if (podeRegistrarLeitura()) {
+    temNovasMensagens.value = false
+    acompanhamentoLeitura?.solicitar()
+  }
+}
 
 function trocarModo(interna) {
   if (bloqueado.value || (interna && !podeEnviarNotaInterna.value)) return
@@ -463,6 +521,7 @@ watch(
   [() => props.chamadoId, () => props.visao, () => usuarioAtual.value?.email],
   () => {
     acompanhamento?.parar()
+    acompanhamentoLeitura?.parar()
 
     mensagens.value = []
     carregado.value = false
@@ -479,6 +538,13 @@ watch(
       publica: obterRascunhoMensagem(props.chamadoId),
       interna: obterRascunhoMensagem(props.chamadoId, true),
     }
+
+    acompanhamentoLeitura = acompanharLeitura({
+      chamadoId: props.chamadoId,
+      visao: props.visao,
+      podeRegistrar: podeRegistrarLeitura,
+      obterMarcadores: obterMarcadoresLeitura,
+    })
 
     acompanhamento = acompanharConversa({
       chamadoId: props.chamadoId,
@@ -519,9 +585,14 @@ watch(
   },
 )
 
-watch([ocupado, atualizandoAutomaticamente], () => {
-  acompanhamento?.retomar()
-})
+watch(
+  [ocupado, atualizandoAutomaticamente],
+  () => {
+    acompanhamento?.retomar()
+    acompanhamentoLeitura?.solicitar()
+  },
+  { flush: 'post' },
+)
 
 watch(
   () => props.ativa,
@@ -545,6 +616,7 @@ onBeforeUnmount(() => {
   ativo = false
   controle?.abort()
   acompanhamento?.parar()
+  acompanhamentoLeitura?.parar()
 
   document.removeEventListener('visibilitychange', aoMudarVisibilidade)
 })
@@ -602,6 +674,7 @@ onBeforeUnmount(() => {
     <div
       v-if="carregado"
       ref="lista"
+      @scroll.passive="aoRolarConversa"
       role="region"
       tabindex="0"
       :aria-labelledby="tituloId"

@@ -26,6 +26,24 @@ namespace HelpDask.Hubs
         public static string GrupoInterno(int chamadoId)
             => $"chamado:{chamadoId} interno";
 
+        public const string GrupoListaAdministradores = "lista: administradores";
+
+        public override async Task OnConnectedAsync()
+        {
+            var usuario = Context.User;
+
+            if (usuario?.IsInRole(PerfisAcesso.Principal) == true
+                || usuario?.IsInRole(PerfisAcesso.Administrador) == true)
+            {
+                await Groups.AddToGroupAsync(
+                    Context.ConnectionId,
+                    GrupoListaAdministradores,
+                    Context.ConnectionAborted);
+            }
+
+            await base.OnConnectedAsync();
+        }
+
         public async Task<bool> Acompanhar(int chamadoId, bool meus = false)
         {
             var usuarioId = Context.User?

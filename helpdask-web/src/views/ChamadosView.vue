@@ -9,6 +9,8 @@ import {
   podeVerTodosOsChamados,
   resolverVisaoChamados,
 } from '../services/permissoes'
+import { acompanharListaChamados } from '../services/acompanharListaChamados'
+import { usuarioAtual } from '../services/sessao'
 
 const TabelaChamados = defineAsyncComponent(() =>
   import('../components/chamados/TabelaChamados.vue'),
@@ -62,6 +64,7 @@ const tituloLista = computed(() =>
 )
 
 let controleConsulta = null
+let atualizacaoPendente = false
 
 function abrirFormulario() {
   sucessoEnvio.value = ''
@@ -76,15 +79,23 @@ function selecionarVisao(visao) {
   })
 }
 
-async function carregarChamados() {
+async function carregarChamados(silenciosa = false) {
+  if (silenciosa && controleConsulta) {
+    atualizacaoPendente = true
+    return
+  }
+
   controleConsulta?.abort()
+  atualizacaoPendente = false
 
   const controle = new AbortController()
   controleConsulta = controle
 
-  carregando.value = true
-  erro.value = ''
-  chamados.value = []
+  if (!silenciosa) {
+    carregando.value = true
+    erro.value = ''
+    chamados.value = []
+  }
 
   try {
     const resposta = await requisitarApi(
@@ -98,6 +109,7 @@ async function carregarChamados() {
     if (controle.signal.aborted) return
 
     if (resposta.status === 403) {
+      chamados.value = []
       erro.value = 'Sua conta não tem acesso a esta consulta.'
       return
     }
@@ -110,22 +122,30 @@ async function carregarChamados() {
 
     if (!controle.signal.aborted) {
       chamados.value = dados
+      erro.value = ''
     }
   } catch (falha) {
     if (controle.signal.aborted) return
 
     if (falha instanceof SessaoExpiradaError) {
+      atualizacaoPendente = false
       await router.replace({ name: 'login' })
       return
     }
 
-    erro.value =
-      'Não foi possível carregar os chamados. Tente novamente.'
+    if (!silenciosa) {
+      erro.value = 'Não foi possível carregar os chamados. Tente novamente.'
+    }
 
     console.error('Erro ao consultar chamados:', falha)
   } finally {
-    if (!controle.signal.aborted) {
+    if (controleConsulta === controle && !controle.signal.aborted) {
+      controleConsulta = null
       carregando.value = false
+
+      if (atualizacaoPendente) {
+        void carregarChamados(true)
+      }
     }
   }
 }
@@ -214,7 +234,18 @@ async function enviarChamado() {
   }
 }
 
-watch(visaoAtual, carregarChamados, { immediate: true })
+watch(visaoAtual, () => carregarChamados(), { immediate: true})
+
+watch(
+  () => usuarioAtual.value?.email,
+  (email, _emailAnterior, aoLimpar) => {
+    if (!email) return
+
+    const parar = acompanharListaChamados(() => carregarChamados(true))
+    aoLimpar(parar)
+  },
+  { immediate: true },
+  )
 
 onBeforeUnmount(() => {
   controleConsulta?.abort()

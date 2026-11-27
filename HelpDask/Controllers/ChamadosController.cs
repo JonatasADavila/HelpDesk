@@ -75,23 +75,36 @@ namespace HelpDask.Controllers
 
         [HttpGet]
         public async Task<IActionResult> Listar(
-            [FromQuery] bool meus = false)
+    [FromQuery] bool meus = false)
         {
             if (meus && User.IsInRole(PerfisAcesso.Principal))
             {
                 return Forbid();
             }
 
-            var exibirProtocoloGeral =
-                !meus && ExibirProtocoloGeral();
-
             var usuarioId = User.FindFirstValue(
                 ClaimTypes.NameIdentifier);
 
-            var chamados = await ChamadosVisiveis(meus)
-                .OrderByDescending(chamado => chamado.Id)
-                .Take(50)
-                .Select(chamado => new
+            if (string.IsNullOrWhiteSpace(usuarioId))
+            {
+                return Unauthorized();
+            }
+
+            var administrador = ExibirProtocoloGeral();
+            var exibirProtocoloGeral = !meus && administrador;
+
+            var consulta =
+                from chamado in ChamadosVisiveis(meus)
+                    .OrderByDescending(item => item.Id)
+                    .Take(50)
+
+                from leitura in _context.Set<LeituraChamado>()
+                    .Where(item =>
+                        item.ChamadoId == chamado.Id
+                        && item.UsuarioId == usuarioId)
+                    .DefaultIfEmpty()
+
+                select new
                 {
                     chamado.Id,
                     chamado.NumeroPessoal,
@@ -124,8 +137,28 @@ namespace HelpDask.Controllers
                     chamado.Titulo,
                     chamado.Descricao,
                     chamado.Situacao,
-                    chamado.DataAbertura
-                })
+                    chamado.DataAbertura,
+
+                    MensagensNaoLidas = _context.MensagensChamados.Count(
+                        mensagem =>
+                            mensagem.ChamadoId == chamado.Id
+                            && mensagem.AutorId != usuarioId
+                            && (
+                                (!mensagem.NotaInterna
+                                    && mensagem.Id > (leitura == null
+                                        ? 0L
+                                        : leitura.UltimaMensagemPublicaId))
+                                ||
+                                (administrador
+                                    && mensagem.NotaInterna
+                                    && mensagem.Id > (leitura == null
+                                        ? 0L
+                                        : leitura.UltimaNotaInternaId))
+                            ))
+                };
+
+            var chamados = await consulta
+                .OrderByDescending(item => item.Id)
                 .ToListAsync(HttpContext.RequestAborted);
 
             return Ok(chamados);
