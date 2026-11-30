@@ -5,6 +5,7 @@ import {
   FORMATOS_ACEITOS,
   formatarTamanhoArquivo,
   validarArquivos,
+  selecionarImagensColadas,
 } from '../../utils/anexosMensagem'
 
 const props = defineProps({
@@ -63,6 +64,12 @@ function soltarArquivos(evento) {
   niveisArraste = 0
   arrastandoArquivos.value = false
   adicionarArquivos(Array.from(evento.dataTransfer?.files ?? []))
+}
+
+function colarArquivos(evento) {
+  if (props.enviando) return
+
+  selecionarImagensColadas(evento, adicionarArquivos)
 }
 
 function removerArquivo(indice) {
@@ -129,6 +136,7 @@ onMounted(sincronizarDialogo)
     <form
       class="hd:space-y-5 hd:p-6"
       :aria-busy="enviando"
+      @paste="colarArquivos"
       @submit.prevent="emitir('enviar')"
     >
       <div>
@@ -203,7 +211,7 @@ onMounted(sincronizarDialogo)
           </button>
 
           <p id="novo-chamado-formatos" class="hd:m-0 hd:text-xs hd:text-slate-600">
-            Arraste arquivos para cá ou clique em Anexar Arquivos.
+            Arraste arquivos para cá, clique em Anexar arquivos ou cole um print com Ctrl + V.
             Até 3 arquivos de 10 MB cada. PNG, JPG, JPEG, PDF, TXT, MP4 ou EXE.
           </p>
         </div>

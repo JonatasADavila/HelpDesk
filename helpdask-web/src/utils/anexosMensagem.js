@@ -138,3 +138,20 @@ export function formatarTamanhoArquivo(bytes) {
     maximumFractionDigits: 1,
   })} ${unidade}`
 }
+
+export function selecionarImagensColadas(evento, adicionarArquivos) {
+  const dados = evento.clipboardData
+  if (!dados) return
+
+  const imagens = Array.from(dados.files).filter(
+    (arquivo) => arquivo.type === 'image/png' || arquivo.type === 'image/jpeg',
+  )
+
+  if (imagens.length === 0) return
+
+  if (!dados.getData('text/plain')) {
+    evento.preventDefault()
+  }
+
+  adicionarArquivos(imagens)
+}

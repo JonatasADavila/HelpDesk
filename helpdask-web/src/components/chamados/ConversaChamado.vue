@@ -18,6 +18,7 @@ import {
   montarEnvioMensagem,
   nomeDoArquivo,
   validarArquivos,
+  selecionarImagensColadas,
 } from '../../utils/anexosMensagem'
 import { acompanharLeitura} from '../../services/acompanharLeitura'
 
@@ -419,6 +420,12 @@ function soltarArquivos(evento) {
   adicionarArquivos(Array.from(evento.dataTransfer?.files ?? []))
 }
 
+function colarArquivos(evento) {
+  if (bloqueado.value) return
+
+  selecionarImagensColadas(evento, adicionarArquivos)
+}
+
 function removerArquivo(indice) {
   if (bloqueado.value) return
 
@@ -787,6 +794,7 @@ onBeforeUnmount(() => {
       v-if="mostrarFormulario"
       class="compositor-conversa"
       :class="{ 'modo-interno': modoInterno }"
+      @paste="colarArquivos"
       @submit.prevent="enviar"
     >
       <div
@@ -871,7 +879,7 @@ onBeforeUnmount(() => {
           </button>
 
           <p id="formatos-anexos-conversa" class="hd:m-0 hd:text-xs hd:text-slate-600">
-            Arraste arquivos para cá ou clique em Anexar arquivos.
+            Arraste arquivos para cá, clique em Anexar arquivos ou cole um print com Ctrl + V.
             Até 3 arquivos de 10 MB cada. PNG, JPG, JPEG, PDF, TXT (UTF-8), MP4 ou EXE.
           </p>
         </div>
