@@ -16,6 +16,30 @@ const props = defineProps({
 const router = useRouter()
 const baixando = ref(null)
 const erro = ref('')
+const dialogoImagem = ref(null)
+const imagemAberta = ref(null)
+const abrindoPrevia = ref(false)
+
+function podeVisualizar(anexo) {
+  return [
+    'image/png',
+    'image/jpeg',
+    'application/pdf',
+    'video/mp4',
+    'audio/mpeg',
+    'text/plain',
+  ].includes(anexo.tipoConteudo)
+}
+
+function fecharPrevia() {
+  dialogoImagem.value?.close()
+
+  if (imagemAberta.value?.url) {
+    URL.revokeObjectURL(imagemAberta.value.url)
+  }
+
+  imagemAberta.value = null
+}
 const urls = new Map()
 
 let controle = null
@@ -25,6 +49,8 @@ function limpar() {
   controle?.abort()
   controle = null
   baixando.value = null
+  abrindoPrevia.value = false
+  fecharPrevia()
   erro.value = ''
 
   for (const [url, temporizador] of urls) {
@@ -35,16 +61,15 @@ function limpar() {
   urls.clear()
 }
 
-
-
-async function baixar(anexo) {
-  if (baixando.value !== null) return
+async function baixar(anexo, visualizar = false) {
+  if (baixando.value !== null || (visualizar && !podeVisualizar(anexo))) return
 
   const atual = new AbortController()
   controle = atual
 
   const email = usuarioAtual.value?.email
   baixando.value = anexo.id
+  abrindoPrevia.value = visualizar
   erro.value = ''
 
   try {
@@ -54,8 +79,9 @@ async function baixar(anexo) {
 
     const endereco =
       '/api/chamados/' + encodeURIComponent(props.chamadoId) +
-      (props.naDescricao ? '/anexos/' : '/mensagens/anexos') +
-      encodeURIComponent(anexo.id) + '?' + parametros.toString()
+      (props.naDescricao ? '/anexos/' : '/mensagens/anexos/') +
+      encodeURIComponent(anexo.id) +
+      '?' + parametros.toString()
 
     const resposta = await requisitarApi(endereco, {
       cache: 'no-store',
@@ -67,23 +93,38 @@ async function baixar(anexo) {
     }
 
     const tipo = resposta.headers.get('Content-Type')?.split(';')[0].trim()
-
     if (tipo !== anexo.tipoConteudo) {
       throw new Error('Resposta de arquivo inválida.')
     }
 
     const arquivo = await resposta.blob()
+    if (arquivo.size !== anexo.tamanhoBytes) {
+      throw new Error('Tamanho de arquivo inválido.')
+    }
+
+    const mostrarTexto = visualizar && tipo === 'text/plain'
+    const texto = mostrarTexto ? await arquivo.text() : null
 
     if (!ativo || atual.signal.aborted || email !== usuarioAtual.value?.email) {
       return
     }
 
-    if (arquivo.size !== anexo.tamanhoBytes) {
-      throw new Error('Tamanho de arquivo inválido.')
+    if (visualizar) {
+      const dialogo = dialogoImagem.value
+      if (!dialogo) return
+
+      fecharPrevia()
+      imagemAberta.value = {
+        nome: anexo.nomeOriginal,
+        tipo,
+        texto,
+        url: mostrarTexto ? null : URL.createObjectURL(arquivo),
+      }
+      dialogo.showModal()
+      return
     }
 
     const url = URL.createObjectURL(arquivo)
-
     urls.set(url, setTimeout(() => {
       URL.revokeObjectURL(url)
       urls.delete(url)
@@ -107,11 +148,15 @@ async function baixar(anexo) {
       return
     }
 
-    erro.value = 'Não foi possível baixar o arquivo. Tente novamente.'
-    console.error('Erro ao baixar anexo:', falha)
+    erro.value = visualizar
+      ? 'Não foi possível abrir a prévia. Tente novamente.'
+      : 'Não foi possível baixar o arquivo. Tente novamente.'
+
+    console.error('Erro ao acessar anexo:', falha)
   } finally {
     if (controle === atual) {
       baixando.value = null
+      abrindoPrevia.value = false
       controle = null
     }
   }
@@ -151,6 +196,16 @@ onBeforeUnmount(() => {
       </div>
 
       <button
+        v-if="podeVisualizar(anexo)"
+        type="button"
+        :disabled="baixando !== null"
+        :aria-label="'Visualizar ' + anexo.nomeOriginal"
+        @click="baixar(anexo, true)"
+      >
+        {{ abrindoPrevia && baixando === anexo.id ? 'Abrindo...' : 'Visualizar' }}
+      </button>
+
+      <button
         type="button"
         :disabled="baixando !== null"
         :aria-label="'Baixar ' + anexo.nomeOriginal"
@@ -164,12 +219,71 @@ onBeforeUnmount(() => {
         />
         <Download v-else :size="16" aria-hidden="true" />
 
-        {{ baixando === anexo.id ? 'Baixando...' : 'Baixar' }}
+        {{ baixando === anexo.id && !abrindoPrevia ? 'Baixando...' : 'Baixar' }}
       </button>
     </li>
   </ul>
 
   <p v-if="erro" role="alert" class="erro-anexo">{{ erro }}</p>
+
+  <dialog
+    ref="dialogoImagem"
+    :aria-label="'Prévia de ' + (imagemAberta?.nome ?? 'arquivo')"
+    class="hd:m-auto hd:max-h-[90dvh] hd:w-[92vw] hd:max-w-5xl hd:rounded-xl hd:border-0 hd:bg-white hd:p-4 hd:shadow-xl hd:backdrop:bg-slate-950/70"
+    @cancel.prevent="fecharPrevia"
+  >
+    <div v-if="imagemAberta">
+      <div class="hd:mb-3 hd:flex hd:items-center hd:justify-between hd:gap-4">
+        <p class="hd:m-0 hd:min-w-0 hd:truncate hd:text-sm hd:font-semibold">
+          {{ imagemAberta.nome }}
+        </p>
+        <button
+          type="button"
+          autofocus
+          class="hd:shrink-0 hd:rounded-lg hd:border hd:border-solid hd:border-slate-300 hd:bg-white hd:px-3 hd:py-2 hd:text-sm hd:font-semibold hd:hover:bg-slate-100"
+          @click="fecharPrevia"
+        >
+          Fechar
+        </button>
+      </div>
+
+      <img
+        v-if="imagemAberta.tipo.startsWith('image/')"
+        :src="imagemAberta.url"
+        :alt="imagemAberta.nome"
+        class="hd:mx-auto hd:block hd:max-h-[75dvh] hd:max-w-full hd:object-contain"
+      />
+
+      <iframe
+        v-else-if="imagemAberta.tipo === 'application/pdf'"
+        :src="imagemAberta.url"
+        :title="imagemAberta.nome"
+        class="hd:block hd:h-[70dvh] hd:w-full hd:rounded-lg hd:border-0"
+      ></iframe>
+
+      <video
+        v-else-if="imagemAberta.tipo === 'video/mp4'"
+        :src="imagemAberta.url"
+        controls
+        playsinline
+        preload="metadata"
+        class="hd:mx-auto hd:block hd:max-h-[75dvh] hd:max-w-full"
+      ></video>
+
+      <audio
+        v-else-if="imagemAberta.tipo === 'audio/mpeg'"
+        :src="imagemAberta.url"
+        controls
+        preload="metadata"
+        class="hd:block hd:w-full"
+      ></audio>
+
+      <pre
+        v-else-if="imagemAberta.tipo === 'text/plain'"
+        class="hd:m-0 hd:max-h-[70dvh] hd:overflow-auto hd:whitespace-pre-wrap hd:break-words hd:rounded-lg hd:bg-slate-50 hd:p-4 hd:text-sm"
+      >{{ imagemAberta.texto }}</pre>
+    </div>
+  </dialog>
 </template>
 
 <style scoped>
