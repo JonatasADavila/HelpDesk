@@ -24,6 +24,7 @@ const carregando = ref(true)
 const erro = ref('')
 const titulo = ref('')
 const descricao = ref('')
+const arquivos = ref([])
 const enviando = ref(false)
 const sucessoEnvio = ref('')
 const erroEnvio = ref('')
@@ -175,18 +176,27 @@ async function enviarChamado() {
     if (!dadosToken.token) {
       throw new Error('O servidor não retornou o token CSRF.')
     }
+    const comAnexos = arquivos.value.length > 0
+    const headers = { 'X-CSRF-TOKEN': dadosToken.token }
+    let body
 
-    const resposta = await requisitarApi('/api/chamados', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-TOKEN': dadosToken.token,
-      },
-      body: JSON.stringify({
-        titulo: titulo.value,
-        descricao: descricao.value,
-      }),
-    })
+    if (comAnexos) {
+      body = new FormData()
+      body.append('titulo', titulo.value)
+      body.append('descricao', descricao.value)
+
+      for (const arquivo of arquivos.value) {
+        body.append('arquivos', arquivo, arquivo.name)
+      }
+    } else {
+      headers['Content-Type'] = 'application/json'
+      body = JSON.stringify({ titulo: titulo.value, descricao: descricao.value })
+    }
+
+    const resposta = await requisitarApi(
+      comAnexos ? '/api/chamados/com-anexos' : '/api/chamados',
+      { method: 'POST', headers, body },
+    )
 
     if (!resposta.ok) {
       const problema = await resposta.json().catch(() => null)
@@ -213,6 +223,7 @@ async function enviarChamado() {
 
     titulo.value = ''
     descricao.value = ''
+    arquivos.value = []
 
     if (somenteMeus.value) {
       await carregarChamados()
@@ -322,6 +333,7 @@ onBeforeUnmount(() => {
       v-if="podeAbrirChamados"
       v-model:titulo="titulo"
       v-model:descricao="descricao"
+      v-model:arquivos="arquivos"
       :aberto="formularioAberto"
       :enviando="enviando"
       :erro="erroEnvio"

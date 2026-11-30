@@ -20,6 +20,7 @@ import { resolverVisaoChamados } from '../services/permissoes'
 import AtribuirChamado from '../components/chamados/AtribuirChamado.vue'
 import AlterarSituacaoChamado from '../components/chamados/AlterarSituacaoChamado.vue'
 import AtividadeChamado from '../components/chamados/AtividadeChamado.vue'
+import AnexosMensagem from '../components/chamados/AnexosMensagem.vue'
 
 const rota = useRoute()
 const router = useRouter()
@@ -294,6 +295,15 @@ watch(
             <p class="descricao hd:mb-0 hd:mt-4 hd:text-sm hd:leading-7 hd:text-slate-700">
               {{ chamado.descricao || 'Nenhuma descrição informada.' }}
             </p>
+            <div v-if="chamado.anexos?.length" class="hd:mt-4">
+              <h3 class="hd:mb-2 hd:text-sm hd:font-semibold">Anexos da descrição</h3>
+              <AnexosMensagem
+                :chamado-id="chamado.id"
+                :visao="visaoAtual"
+                :anexos="chamado.anexos"
+                na-descricao
+              />
+            </div>
           </section>
 
           <atividadeChamado

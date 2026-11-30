@@ -377,24 +377,46 @@ async function carregar(anteriores = false, automatica = false) {
   }
 }
 
-function selecionarArquivos(evento) {
-  const escolhidos = Array.from(evento.target.files ?? [])
-    .map((arquivo) => markRaw(arquivo))
+const arrastandoArquivos = ref(false)
+let niveisArraste = 0
 
-  evento.target.value = ''
+function adicionarArquivos(selecionados) {
+  if (bloqueado.value || selecionados.length === 0) return
 
-  if (bloqueado.value || escolhidos.length === 0) return
+  const escolhidos = selecionados.map((arquivo) => markRaw(arquivo))
 
   try {
     const arquivos = [...rascunho.value.arquivos, ...escolhidos]
-
     validarArquivos(arquivos)
-
     rascunho.value.arquivos = arquivos
     rascunho.value.erro = ''
   } catch (falha) {
     rascunho.value.erro = falha.message
   }
+}
+
+function selecionarArquivos(evento) {
+  const selecionados = Array.from(evento.target.files ?? [])
+  evento.target.value = ''
+  adicionarArquivos(selecionados)
+}
+
+function entrarNaArea(evento) {
+  if (bloqueado.value || !evento.dataTransfer?.types.includes('Files')) return
+
+  niveisArraste += 1
+  arrastandoArquivos.value = true
+}
+
+function sairDaArea() {
+  niveisArraste = Math.max(0, niveisArraste - 1)
+  arrastandoArquivos.value = niveisArraste > 0
+}
+
+function soltarArquivos(evento) {
+  niveisArraste = 0
+  arrastandoArquivos.value = false
+  adicionarArquivos(Array.from(evento.dataTransfer?.files ?? []))
 }
 
 function removerArquivo(indice) {
@@ -825,19 +847,34 @@ onBeforeUnmount(() => {
           @change="selecionarArquivos"
         />
 
-        <button
-          type="button"
-          class="botao-atualizar"
-          :disabled="bloqueado"
-          @click="seletorArquivos?.click()"
+        <div
+          class="hd:flex hd:flex-wrap hd:items-center hd:gap-x-3 hd:gap-y-2 hd:rounded-xl hd:border hd:border-dashed hd:p-3"
+          :class="{
+            'hd:border-orange-500 hd:bg-orange-50': arrastandoArquivos && !bloqueado && modoInterno,
+            'hd:border-blue-500 hd:bg-blue-50': arrastandoArquivos && !bloqueado && !modoInterno,
+            'hd:border-slate-300 hd:bg-white': !arrastandoArquivos || bloqueado,
+          }"
+          @dragenter="entrarNaArea"
+          @dragover.prevent
+          @dragleave="sairDaArea"
+          @drop.prevent="soltarArquivos"
         >
-          <Paperclip :size="16" aria-hidden="true" />
-          Anexar arquivos
-        </button>
+          <button
+            type="button"
+            class="botao-atualizar"
+            :disabled="bloqueado"
+            aria-describedby="formatos-anexos-conversa"
+            @click="seletorArquivos?.click()"
+          >
+            <Paperclip :size="16" aria-hidden="true" />
+            Anexar arquivos
+          </button>
 
-        <p class="limite-arquivos">
-          Até 3 arquivos de 10 MB cada. PNG, JPG, JPEG, PDF, TXT (UTF-8), MP4 ou EXE.
-        </p>
+          <p id="formatos-anexos-conversa" class="hd:m-0 hd:text-xs hd:text-slate-600">
+            Arraste arquivos para cá ou clique em Anexar arquivos.
+            Até 3 arquivos de 10 MB cada. PNG, JPG, JPEG, PDF, TXT (UTF-8), MP4 ou EXE.
+          </p>
+        </div>
 
         <ul
           v-if="rascunho.arquivos.length"

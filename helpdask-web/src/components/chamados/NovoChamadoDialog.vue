@@ -1,6 +1,11 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
-import { LoaderCircle, Send, X } from 'lucide-vue-next'
+import { LoaderCircle, Paperclip, Send, X } from 'lucide-vue-next'
+import {
+  FORMATOS_ACEITOS,
+  formatarTamanhoArquivo,
+  validarArquivos,
+} from '../../utils/anexosMensagem'
 
 const props = defineProps({
   aberto: { type: Boolean, default: false },
@@ -12,6 +17,58 @@ const emitir = defineEmits(['fechar', 'enviar'])
 
 const titulo = defineModel('titulo', { type: String, default: '' })
 const descricao = defineModel('descricao', { type: String, default: '' })
+const arquivos = defineModel('arquivos', { type: Array, default: () => [] })
+const erroArquivos = ref('')
+const seletorArquivos = ref(null)
+
+function abrirSeletorArquivos() {
+  seletorArquivos.value?.click()
+}
+
+const arrastandoArquivos = ref(false)
+let niveisArraste = 0
+
+function adicionarArquivos(selecionados) {
+  if (props.enviando || selecionados.length === 0) return
+
+  try {
+    const novosArquivos = [...arquivos.value, ...selecionados]
+    validarArquivos(novosArquivos)
+    arquivos.value = novosArquivos
+    erroArquivos.value = ''
+  } catch (falha) {
+    erroArquivos.value = falha.message
+  }
+}
+
+function selecionarArquivos(evento) {
+  const selecionados = Array.from(evento.target.files ?? [])
+  evento.target.value = ''
+  adicionarArquivos(selecionados)
+}
+
+function entrarNaArea(evento) {
+  if (props.enviando || !evento.dataTransfer?.types.includes('Files')) return
+
+  niveisArraste += 1
+  arrastandoArquivos.value = true
+}
+
+function sairDaArea() {
+  niveisArraste = Math.max(0, niveisArraste - 1)
+  arrastandoArquivos.value = niveisArraste > 0
+}
+
+function soltarArquivos(evento) {
+  niveisArraste = 0
+  arrastandoArquivos.value = false
+  adicionarArquivos(Array.from(evento.dataTransfer?.files ?? []))
+}
+
+function removerArquivo(indice) {
+  arquivos.value = arquivos.value.filter((_, posicao) => posicao !== indice)
+  erroArquivos.value = ''
+}
 
 const dialogo = ref(null)
 
@@ -111,6 +168,79 @@ onMounted(sincronizarDialogo)
           :disabled="enviando"
           class="hd:mt-2 hd:block hd:w-full hd:resize-y hd:rounded-lg hd:border hd:border-solid hd:border-slate-300 hd:bg-white hd:px-3 hd:py-2.5 hd:text-base hd:disabled:bg-slate-100"
         ></textarea>
+      </div>
+
+      <div class="hd:space-y-3">
+        <input
+          ref="seletorArquivos"
+          type="file"
+          hidden
+          multiple
+          :accept="FORMATOS_ACEITOS"
+          :disabled="enviando"
+          @change="selecionarArquivos"
+        />
+
+        <div
+          class="hd:flex hd:flex-wrap hd:items-center hd:gap-x-3 hd:gap-y-2 hd:rounded-xl hd:border hd:border-dashed hd:p-3"
+          :class="arrastandoArquivos
+            ? 'hd:border-blue-500 hd:bg-blue-50'
+            : 'hd:border-slate-300 hd:bg-slate-50'"
+          @dragenter="entrarNaArea"
+          @dragover.prevent
+          @dragleave="sairDaArea"
+          @drop.prevent="soltarArquivos"
+        >
+          <button
+            type="button"
+            :disabled="enviando"
+            aria-describedby="novo-chamado-formatos"
+            class="hd:inline-flex hd:items-center hd:gap-2 hd:rounded-lg hd:border hd:border-solid hd:border-slate-300 hd:bg-white hd:px-3 hd:py-2 hd:text-sm hd:font-semibold hd:text-slate-700 hd:hover:border-blue-300 hd:hover:bg-blue-50 hd:disabled:opacity-50"
+            @click="abrirSeletorArquivos"
+          >
+            <Paperclip :size="17" aria-hidden="true" />
+            Anexar arquivos
+          </button>
+
+          <p id="novo-chamado-formatos" class="hd:m-0 hd:text-xs hd:text-slate-600">
+            Arraste arquivos para cá ou clique em Anexar Arquivos.
+            Até 3 arquivos de 10 MB cada. PNG, JPG, JPEG, PDF, TXT, MP4 ou EXE.
+          </p>
+        </div>
+
+        <ul v-if="arquivos.length" class="hd:m-0 hd:list-none hd:space-y-2 hd:p-0">
+          <li
+            v-for="(arquivo, indice) in arquivos"
+            :key="indice"
+            class="hd:flex hd:items-center hd:gap-3 hd:rounded-lg hd:border hd:border-solid hd:border-slate-200 hd:bg-slate-50 hd:px-3 hd:py-2"
+          >
+            <Paperclip :size="17" class="hd:shrink-0 hd:text-slate-500" aria-hidden="true" />
+
+            <div class="hd:min-w-0 hd:flex-1">
+              <p class="hd:m-0 hd:truncate hd:text-sm hd:font-medium" :title="arquivo.name">
+                {{ arquivo.name }}
+              </p>
+              <p class="hd:m-0 hd:text-xs hd:text-slate-600">
+                {{ formatarTamanhoArquivo(arquivo.size) }}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              :disabled="enviando"
+              :aria-label="`Remover ${arquivo.name}`"
+              title="Remover arquivo"
+              class="hd:flex hd:size-8 hd:shrink-0 hd:items-center hd:justify-center hd:rounded-md hd:border-0 hd:bg-transparent hd:p-0 hd:text-slate-600 hd:hover:bg-red-50 hd:hover:text-red-700 hd:disabled:opacity-50"
+              @click="removerArquivo(indice)"
+            >
+              <X :size="17" aria-hidden="true" />
+            </button>
+          </li>
+        </ul>
+
+        <p v-if="erroArquivos" role="alert" class="hd:m-0 hd:text-sm hd:text-red-700">
+          {{ erroArquivos }}
+        </p>
       </div>
 
       <p

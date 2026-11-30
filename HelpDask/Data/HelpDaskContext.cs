@@ -13,22 +13,35 @@ namespace HelpDask.Data
         }
 
         public DbSet<Chamado> Chamados { get; set; }
-
         public DbSet<ContadorChamados> ContadoresChamados { get; set; }
-
         public DbSet<Setor> Setores { get; set; }
-
         public DbSet<HistoricoChamado> HistoricosChamados { get; set; }
-
         public DbSet<MensagemChamado> MensagensChamados { get; set; }
-
         public DbSet<AnexoMensagem> AnexosMensagens { get; set; }
-
         public DbSet<LeituraChamado> LeituraChamados { get; set; }
+        public DbSet<AnexoChamado> Anexos { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+
+            builder.Entity<AnexoChamado>(anexo =>
+            {
+                anexo.ToTable("AnexoChamado");
+
+                anexo.Property(item => item.Id).ValueGeneratedNever();
+                anexo.Property(item => item.NomeOriginal).IsRequired().HasMaxLength(255);
+                anexo.Property(item => item.TipoConteudo).IsRequired().HasMaxLength(127);
+                anexo.Property(item => item.Sha256).IsRequired().HasMaxLength(64);
+
+                anexo.HasOne(item => item.Chamado)
+                    .WithMany(chamado => chamado.Anexos)
+                    .HasForeignKey(item => item.ChamadoId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                anexo.HasIndex(item => new { item.ChamadoId, item.Ordem })
+                    .IsUnique();
+            });
 
             builder.Entity<LeituraChamado>()
                 .HasKey(leitura => new

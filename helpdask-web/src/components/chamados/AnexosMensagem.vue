@@ -10,6 +10,7 @@ const props = defineProps({
   chamadoId: { type: Number, required: true },
   visao: { type: String, required: true },
   anexos: { type: Array, required: true },
+  naDescricao: { type: Boolean, default: false },
 })
 
 const router = useRouter()
@@ -53,8 +54,8 @@ async function baixar(anexo) {
 
     const endereco =
       '/api/chamados/' + encodeURIComponent(props.chamadoId) +
-      '/mensagens/anexos/' + encodeURIComponent(anexo.id) +
-      '?' + parametros.toString()
+      (props.naDescricao ? '/anexos/' : '/mensagens/anexos') +
+      encodeURIComponent(anexo.id) + '?' + parametros.toString()
 
     const resposta = await requisitarApi(endereco, {
       cache: 'no-store',

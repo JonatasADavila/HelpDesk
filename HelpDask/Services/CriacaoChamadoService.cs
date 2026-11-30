@@ -8,17 +8,25 @@ namespace HelpDask.Services
     public class CriacaoChamadoService
     {
         private readonly IServiceScopeFactory _escopos;
+        private readonly ArmazenamentoAnexos _armazenamentoAnexos;
+        private readonly ILogger<CriacaoChamadoService> _logger;
 
-        public CriacaoChamadoService(IServiceScopeFactory escopos)
+        public CriacaoChamadoService(
+            IServiceScopeFactory escopos,
+            ArmazenamentoAnexos armazenamentoAnexos,
+            ILogger<CriacaoChamadoService> logger)
         {
             _escopos = escopos;
+            _armazenamentoAnexos = armazenamentoAnexos;
+            _logger = logger;
         }
 
         public async Task<Chamado> CriarAsync(
             string solicitanteId,
             string titulo,
             string descricao,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            IReadOnlyList<AnexoPreparado>? anexos = null)
         {
             if (string.IsNullOrWhiteSpace(solicitanteId))
             {
@@ -100,7 +108,15 @@ namespace HelpDask.Services
                         DataRegistro = instante
                     });
 
-                    await banco.SaveChangesAsync(cancellationToken);
+                    if (anexos is { Count: > 0})
+                    {
+                        await SalvarComAnexosAsync(
+                            banco, chamado, anexos, cancellationToken);
+                    }
+                    else
+                    {
+                        await banco.SaveChangesAsync(cancellationToken);
+                    }
 
                     return chamado;
                 }
@@ -117,6 +133,67 @@ namespace HelpDask.Services
             throw new DbUpdateConcurrencyException(
                 "Não foi possível concluir a numeração após novas tentativas.",
                 ultimaFalha);
+        }
+
+        private async Task SalvarComAnexosAsync(
+            HelpDaskContext banco,
+            Chamado chamado,
+            IReadOnlyList<AnexoPreparado> anexos,
+            CancellationToken cancellationToken)
+        {
+            await using var transacao =
+                await banco.Database.BeginTransactionAsync(cancellationToken);
+
+            var arquivosSalvos = new List<Guid>();
+            var tentouConfirmar = false;
+
+            try
+            {
+                for (var ordem = 0; ordem < anexos.Count; ordem++)
+                {
+                    var arquivo = anexos[ordem];
+
+                    var anexo = new AnexoChamado
+                    {
+                        NomeOriginal = arquivo.NomeOriginal,
+                        TipoConteudo = arquivo.TipoConteudo,
+                        TamanhoBytes = arquivo.Conteudo.LongLength,
+                        Sha256 = arquivo.Sha256,
+                        Ordem = ordem
+                    };
+
+                    await _armazenamentoAnexos.SalvarAsync(
+                        anexo.Id, arquivo.Conteudo, cancellationToken);
+
+                    arquivosSalvos.Add(anexo.Id);
+                    chamado.Anexos.Add(anexo);
+                }
+
+                await banco.SaveChangesAsync(cancellationToken);
+                tentouConfirmar = true;
+                await transacao.CommitAsync(cancellationToken);
+            }
+            catch
+            {
+                if (!tentouConfirmar)
+                {
+                    foreach (var id in arquivosSalvos)
+                    {
+                        try
+                        {
+                            _armazenamentoAnexos.Excluir(id);
+                        }
+                        catch (Exception falha) when (
+                            falha is IOException or UnauthorizedAccessException)
+                        {
+                            _logger.LogWarning(
+                                falha, "Não foi possível remover o anexo {AnexoId}.", id);
+                        }
+                    }
+                }
+
+                throw;
+            }
         }
 
         private static bool EhDisputaDeGravacao(Exception falha)

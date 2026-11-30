@@ -164,6 +164,35 @@ namespace HelpDask.Controllers
             return Ok(chamados);
         }
 
+        [HttpGet("{id:int}/anexos/{anexoId:guid}")]
+        public async Task<IActionResult> BaixarAnexoChamado(
+            int id,
+            Guid anexoId,
+            [FromServices] ArmazenamentoAnexos armazenamento,
+            [FromQuery] bool meus = false)
+        {
+            if (meus && User.IsInRole(PerfisAcesso.Principal))
+                return Forbid();
+
+            var anexo = await ChamadosVisiveis(meus)
+                .Where(chamado => chamado.Id == id)
+                .SelectMany(chamado => chamado.Anexos)
+                .Where(item => item.Id == anexoId)
+                .Select(item => new { item.Id, item.NomeOriginal, item.TipoConteudo })
+                .SingleOrDefaultAsync(HttpContext.RequestAborted);
+
+            if (anexo is null) return NotFound();
+
+            var arquivo = armazenamento.AbrirLeitura(anexo.Id);
+            if (arquivo is null) return NotFound();
+
+            Response.Headers.CacheControl = "private, no-store";
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+            return File(arquivo, anexo.TipoConteudo, anexo.NomeOriginal,
+                enableRangeProcessing: false);
+        }
+
         [HttpGet("{id:int}")]
         public async Task<IActionResult> ObterPorId(
             int id,
@@ -214,6 +243,18 @@ namespace HelpDask.Controllers
 
                     chamado.Titulo,
                     chamado.Descricao,
+
+                    Anexos = chamado.Anexos
+                        .OrderBy(anexo => anexo.Ordem)
+                        .Select(anexo => new
+                        {
+                            anexo.Id,
+                            anexo.NomeOriginal,
+                            anexo.TipoConteudo,
+                            anexo.TamanhoBytes
+                        })
+                        .ToList(),
+
                     chamado.Situacao,
                     chamado.DataAbertura
                 })
@@ -487,9 +528,41 @@ namespace HelpDask.Controllers
         [HttpPost]
         [Authorize(Policy = PoliticasAcesso.CriarChamados)]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Criar(
+        public Task<IActionResult> Criar(
             [FromBody] CriarChamadoRequest dados)
         {
+            return CriarChamadoAsync(dados);
+        }
+
+        [HttpPost("com-anexos")]
+        [Consumes("multipart/form-data")]
+        [Authorize(Policy = PoliticasAcesso.CriarChamados)]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(33 * 1024 * 1024)]
+        [RequestFormLimits(MultipartBodyLengthLimit = 33 * 1024 * 1024)]
+        public async Task<IActionResult> CriarComAnexos(
+            [FromForm] CriarChamadoComAnexosRequest dados)
+        {
+            List<AnexoPreparado> anexos;
+
+            try
+            {
+                anexos = await ValidadorAnexos.PrepararAsync(
+                    dados.Arquivos, HttpContext.RequestAborted);
+            }
+            catch (InvalidDataException falha)
+            {
+                return BadRequest(new { mensagem = falha.Message });
+            }
+
+            return await CriarChamadoAsync(dados, anexos);
+        }
+
+        private async Task<IActionResult> CriarChamadoAsync(
+            CriarChamadoRequest dados,
+            IReadOnlyList<AnexoPreparado>? anexos = null)
+        {
+
             var solicitanteId = User.FindFirstValue(
                 ClaimTypes.NameIdentifier);
 
@@ -504,7 +577,8 @@ namespace HelpDask.Controllers
                     solicitanteId,
                     dados.Titulo,
                     dados.Descricao,
-                    HttpContext.RequestAborted);
+                    HttpContext.RequestAborted,
+                    anexos);
 
                 var exibirProtocoloGeral = ExibirProtocoloGeral();
 
