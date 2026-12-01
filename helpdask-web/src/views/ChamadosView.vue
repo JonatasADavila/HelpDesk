@@ -225,11 +225,11 @@ async function enviarChamado() {
     descricao.value = ''
     arquivos.value = []
 
-    if (somenteMeus.value) {
-      await carregarChamados()
-    } else {
-      await selecionarVisao('meus')
-    }
+    await router.push({
+      name: 'chamado-detalhes',
+      params: { id: criado.id },
+      query: { visao: 'meus' },
+    })
   } catch (falha) {
     if (falha instanceof SessaoExpiradaError) {
       await router.replace({ name: 'login' })
