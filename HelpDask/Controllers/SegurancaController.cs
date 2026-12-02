@@ -48,7 +48,7 @@ namespace HelpDask.Controllers
             var usuario = await _usuarios.FindByEmailAsync(
                 dados.Email.Trim());
 
-            if (usuario is null)
+            if (usuario is null || !usuario.Ativa)
             {
                 return Unauthorized(new
                 {

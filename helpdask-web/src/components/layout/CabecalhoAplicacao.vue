@@ -126,7 +126,16 @@ onBeforeUnmount(() => {
         aria-hidden="true"
       />
 
+      <span
+        v-if="rota.name === 'contas'"
+        aria-current="page"
+        class="hd:truncate hd:font-semibold hd:text-titulo"
+      >
+        Contas
+      </span>
+
       <RouterLink
+        v-else
         :to="destinoChamados"
         class="hd:truncate hd:font-semibold hd:text-titulo hd:no-underline"
       >

@@ -1,10 +1,11 @@
 using HelpDask.Data;
-using Microsoft.EntityFrameworkCore;
-using HelpDask.Models;
-using Microsoft.AspNetCore.Identity;
 using HelpDask.Security;
 using HelpDask.Services;
 using HelpDask.Hubs;
+using HelpDask.Models;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.EntityFrameworkCore;
 
 namespace HelpDask
 {
@@ -64,6 +65,38 @@ namespace HelpDask
 
                 options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
                 options.SlidingExpiration = true;
+
+                options.Events.OnValidatePrincipal = async contexto =>
+                {
+                    await SecurityStampValidator.ValidatePrincipalAsync(contexto);
+
+                    var principal = contexto.Principal;
+                    if (principal is null) return;
+
+                    var servicos = contexto.HttpContext.RequestServices;
+                    var usuarios = servicos.GetRequiredService<UserManager<Usuario>>();
+                    var banco = servicos.GetRequiredService<HelpDaskContext>();
+                    var opcoes = usuarios.Options.ClaimsIdentity;
+
+                    var id = principal.FindFirst(opcoes.UserIdClaimType)?.Value;
+                    var carimbo = principal.FindFirst(opcoes.SecurityStampClaimType)?.Value;
+
+                    var sessaoValida =
+                        !string.IsNullOrEmpty(id) &&
+                        !string.IsNullOrEmpty(carimbo) &&
+                        await banco.Users.AsNoTracking().AnyAsync(
+                            usuario => usuario.Id == id
+                                && usuario.Ativa
+                                && usuario.SecurityStamp == carimbo,
+                            contexto.HttpContext.RequestAborted);
+
+                    if (!sessaoValida)
+                    {
+                        contexto.RejectPrincipal();
+                        await contexto.HttpContext.SignOutAsync(
+                            IdentityConstants.ApplicationScheme);
+                    }
+                };
 
                 options.Events.OnRedirectToLogin = context =>
                 {

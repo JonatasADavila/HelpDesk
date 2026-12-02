@@ -25,6 +25,10 @@ namespace HelpDask.Data
         {
             base.OnModelCreating(builder);
 
+            builder.Entity<Usuario>()
+                .Property(usuario => usuario.Ativa)
+                .HasDefaultValue(true);
+
             builder.Entity<AnexoChamado>(anexo =>
             {
                 anexo.ToTable("AnexoChamado");

@@ -1,11 +1,12 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { ChevronDown, Headset, Ticket } from 'lucide-vue-next'
+import { ChevronDown, Headset, Ticket, Users } from 'lucide-vue-next'
 import {
   podeAbrirChamados,
   podeVerTodosOsChamados,
   resolverVisaoChamados,
+  podeConsultarContas,
 } from '../../services/permissoes'
 import { obterIniciais } from '../../utils/iniciais'
 import { corAvatar } from '../../utils/corAvatar'
@@ -118,6 +119,26 @@ const estaEmChamados = computed(() =>
               <Ticket :size="21" aria-hidden="true" />
 
               <span class="hd:font-semibold">Chamados</span>
+            </RouterLink>
+          </li>
+          <li v-if="podeConsultarContas">
+            <RouterLink
+              :to="{ name: 'contas' }"
+              class="hd:relative hd:flex hd:items-center hd:gap-3 hd:rounded-xl
+                     hd:px-4 hd:py-3 hd:text-sm hd:no-underline hd:transition-colors"
+              :class="rota.name === 'contas'
+                ? 'hd:bg-white/15 hd:text-white'
+                : 'hd:text-slate-300 hd:hover:bg-white/5 hd:hover:text-white'"
+              @click="emitir('navegar')"
+            >
+              <span
+                v-if="rota.name === 'contas'"
+                class="hd:absolute hd:inset-y-2 hd:left-0 hd:w-1 hd:rounded-full hd:bg-marca"
+                aria-hidden="true"
+              />
+
+              <Users :size="21" aria-hidden="true" />
+              <span class="hd:font-semibold">Contas</span>
             </RouterLink>
           </li>
         </ul>

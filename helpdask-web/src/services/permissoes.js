@@ -3,6 +3,14 @@ import { usuarioAtual } from './sessao'
 
 const perfis = computed(() => usuarioAtual.value?.perfis ?? [])
 
+export const podeAdministrarContas = computed(
+  () => perfis.value.includes('AdministradorPrincipal'),
+)
+
+export const podeConsultarContas = computed(
+  () => podeAdministrarContas.value || perfis.value.includes('AdministradorTI'),
+)
+
 export const podeVerTodosOsChamados = computed(
   () =>
     perfis.value.includes('AdministradorPrincipal') ||
