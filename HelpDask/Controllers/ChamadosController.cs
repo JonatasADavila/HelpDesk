@@ -89,7 +89,12 @@ namespace HelpDask.Controllers
 
         [HttpGet]
         public async Task<IActionResult> Listar(
-    [FromQuery] bool meus = false)
+            [FromQuery] bool meus = false,
+            [FromQuery] int? pagina = null,
+            [FromQuery] int tamanhoPagina = 20,
+            [FromQuery] string? busca = null,
+            [FromQuery] SituacaoChamado? situacao = null,
+            [FromQuery] int? categoriaId = null)
         {
             if (meus && User.IsInRole(PerfisAcesso.Principal))
             {
@@ -107,10 +112,65 @@ namespace HelpDask.Controllers
             var administrador = ExibirProtocoloGeral();
             var exibirProtocoloGeral = !meus && administrador;
 
+            if (pagina is < 1 || tamanhoPagina is not (10 or 20 or 50))
+                return BadRequest(new { mensagem = "Página ou tamanho de página inválido." });
+
+            if (situacao.HasValue && !Enum.IsDefined(situacao.Value))
+                return BadRequest(new { mensagem = "Situação inválida." });
+
+            if (categoriaId is < 0)
+                return BadRequest(new { mensagem = "Categoria inválida." });
+
+            var termo = busca?.Trim() ?? string.Empty;
+            if (termo.Length > 100)
+                return BadRequest(new { mensagem = "A busca deve ter até 100 caracteres." });
+
+            var filtrados = ChamadosVisiveis(meus);
+
+            if (termo.Length > 0)
+            {
+                var textoEscapado = termo
+                    .Replace("\\", "\\\\")
+                    .Replace("%", "\\%")
+                    .Replace("_", "\\_");
+                var padrao = $"%{textoEscapado}%";
+
+                filtrados = filtrados.Where(chamado =>
+                    EF.Functions.ILike(chamado.Titulo, padrao, "\\") ||
+                    (exibirProtocoloGeral
+                        ? chamado.Id.ToString().Contains(termo)
+                        : chamado.NumeroPessoal.HasValue &&
+                          chamado.NumeroPessoal.Value.ToString().Contains(termo)));
+            }
+
+            if (situacao.HasValue)
+                filtrados = filtrados.Where(chamado => chamado.Situacao == situacao.Value);
+
+            if (categoriaId.HasValue)
+            {
+                int? categoria = categoriaId.Value == 0 ? null : categoriaId.Value;
+                filtrados = filtrados.Where(chamado => chamado.CategoriaId == categoria);
+            }
+
+            var total = 0;
+            var totalPaginas = 1;
+            var paginaAtual = 1;
+            var tamanhoConsulta = pagina.HasValue ? tamanhoPagina : 50;
+
+            if (pagina.HasValue)
+            {
+                total = await filtrados.CountAsync(HttpContext.RequestAborted);
+                totalPaginas = Math.Max(1, (int)Math.Ceiling(total / (double)tamanhoPagina));
+                paginaAtual = Math.Min(pagina.Value, totalPaginas);
+            }
+
+            var paginaDeChamados = filtrados
+                .OrderByDescending(chamado => chamado.Id)
+                .Skip((paginaAtual - 1) * tamanhoConsulta)
+                .Take(tamanhoConsulta);
+
             var consulta =
-                from chamado in ChamadosVisiveis(meus)
-                    .OrderByDescending(item => item.Id)
-                    .Take(50)
+                from chamado in paginaDeChamados
 
                 from leitura in _context.Set<LeituraChamado>()
                     .Where(item =>
@@ -181,7 +241,17 @@ namespace HelpDask.Controllers
                 .OrderByDescending(item => item.Id)
                 .ToListAsync(HttpContext.RequestAborted);
 
-            return Ok(chamados);
+            if (!pagina.HasValue)
+                return Ok(chamados);
+
+            return Ok(new
+            {
+                Itens = chamados,
+                Total = total,
+                Pagina = paginaAtual,
+                TamanhoPagina = tamanhoPagina,
+                TotalPaginas = totalPaginas
+            });
         }
 
         [HttpGet("{id:int}/anexos/{anexoId:guid}")]

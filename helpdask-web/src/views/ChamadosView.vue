@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onMounted, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, RefreshCw, Search } from 'lucide-vue-next'
 import { requisitarApi, SessaoExpiradaError } from '../services/api'
@@ -32,27 +32,15 @@ const formularioAberto = ref(false)
 const busca = ref('')
 const situacaoSelecionada = ref('')
 
-const chamadosFiltrados = computed(() => {
-  const termo = busca.value.trim().toLocaleLowerCase('pt-BR')
-
-  return chamados.value.filter((chamado) => {
-    const tituloChamado = String(chamado.titulo ?? '')
-      .toLocaleLowerCase('pt-BR')
-
-    const protocolo = String(chamado.numeroExibicao ?? '')
-
-    const correspondeBusca =
-      !termo ||
-      tituloChamado.includes(termo) ||
-      protocolo.includes(termo)
-
-    const correspondeSituacao =
-      situacaoSelecionada.value === '' ||
-      Number(chamado.situacao) === Number(situacaoSelecionada.value)
-
-    return correspondeBusca && correspondeSituacao
-  })
-})
+const buscaAplicada = ref('')
+const categoriaSelecionada = ref('')
+const categorias = ref([])
+const erroCategorias = ref('')
+const paginaAtual = ref(1)
+const tamanhoPagina = ref(20)
+const total = ref(0)
+const totalPaginas = ref(1)
+const controleCategorias = new AbortController()
 
 const visaoAtual = computed(() =>
  resolverVisaoChamados(rota.query.visao),
@@ -80,7 +68,7 @@ function selecionarVisao(visao) {
   })
 }
 
-async function carregarChamados(silenciosa = false) {
+async function carregarChamados(silenciosa = false, paginaSolicitada = paginaAtual.value) {
   if (silenciosa && controleConsulta) {
     atualizacaoPendente = true
     return
@@ -99,13 +87,23 @@ async function carregarChamados(silenciosa = false) {
   }
 
   try {
-    const resposta = await requisitarApi(
-      `/api/chamados?meus=${somenteMeus.value}`,
-      {
-        cache: 'no-store',
-        signal: controle.signal,
-      },
-    )
+    const parametros = new URLSearchParams({
+      meus: String(somenteMeus.value),
+      pagina: String(paginaSolicitada),
+      tamanhoPagina: String(tamanhoPagina.value),
+    })
+
+    if (buscaAplicada.value) parametros.set('busca', buscaAplicada.value)
+    if (situacaoSelecionada.value) parametros.set('situacao', situacaoSelecionada.value)
+
+    if (categoriaSelecionada.value !== '') {
+      parametros.set('categoriaId', String(categoriaSelecionada.value))
+    }
+
+    const resposta = await requisitarApi(`/api/chamados?${parametros}`, {
+      cache: 'no-store',
+      signal: controle.signal,
+    })
 
     if (controle.signal.aborted) return
 
@@ -122,7 +120,10 @@ async function carregarChamados(silenciosa = false) {
     const dados = await resposta.json()
 
     if (!controle.signal.aborted) {
-      chamados.value = dados
+      chamados.value = dados.itens
+      paginaAtual.value = dados.pagina
+      total.value = dados.total
+      totalPaginas.value = dados.totalPaginas
       erro.value = ''
     }
   } catch (falha) {
@@ -245,7 +246,36 @@ async function enviarChamado() {
   }
 }
 
-watch(visaoAtual, () => carregarChamados(), { immediate: true})
+watch(busca, (texto, _anterior, aoLimpar) => {
+  const espera = setTimeout(() => {
+    buscaAplicada.value = texto.trim()
+  }, 300)
+
+  aoLimpar(() => clearTimeout(espera))
+})
+
+watch(
+  [visaoAtual, buscaAplicada, situacaoSelecionada, categoriaSelecionada, tamanhoPagina],
+  () => carregarChamados(false, 1),
+  { immediate: true },
+)
+
+onMounted(async () => {
+  try {
+    const resposta = await requisitarApi('/api/chamados/categorias', {
+      cache: 'no-store',
+      signal: controleCategorias.signal,
+    })
+
+    if (!resposta.ok) throw new Error('Não foi possível carregar as categorias.')
+
+    categorias.value = await resposta.json()
+  } catch {
+    if (!controleCategorias.signal.aborted) {
+      erroCategorias.value = 'Não foi possível carregar o filtro de categorias.'
+    }
+  }
+})
 
 watch(
   () => usuarioAtual.value?.email,
@@ -260,6 +290,7 @@ watch(
 
 onBeforeUnmount(() => {
   controleConsulta?.abort()
+  controleCategorias.abort()
 })
 </script>
 
@@ -367,6 +398,7 @@ onBeforeUnmount(() => {
 
         <input
           id="busca-chamados"
+          maxlength="100"
           v-model="busca"
           type="search"
           placeholder="Buscar por título ou protocolo"
@@ -393,13 +425,28 @@ onBeforeUnmount(() => {
         </select>
       </div>
 
+      <div>
+        <label for="categoria-chamados" class="hd:sr-only">Filtrar por categoria</label>
+        <select
+          id="categoria-chamados"
+          v-model="categoriaSelecionada"
+          class="hd:h-11 hd:rounded-lg hd:border hd:border-solid hd:border-slate-300 hd:bg-white hd:px-3 hd:text-sm hd:text-titulo"
+        >
+          <option value="">Todas as categorias</option>
+          <option :value="0">Sem categoria</option>
+          <option v-for="categoria in categorias" :key="categoria.id" :value="categoria.id">
+            {{ categoria.nome }}
+          </option>
+        </select>
+      </div>
+
       <button
         type="button"
         :disabled="carregando"
         aria-label="Atualizar lista"
         title="Atualizar lista"
         class="hd:ml-auto hd:flex hd:size-11 hd:cursor-pointer hd:items-center hd:justify-center hd:rounded-lg hd:border hd:border-solid hd:border-slate-300 hd:bg-white hd:p-0 hd:text-slate-600 hd:hover:bg-slate-50 hd:disabled:cursor-wait hd:disabled:opacity-50"
-        @click="carregarChamados"
+        @click="carregarChamados()"
       >
         <RefreshCw
           :size="21"
@@ -409,8 +456,8 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <p class="hd:mt-3 hd:mb-0 hd:text-xs hd:text-slate-500">
-      Busca, filtros e paginação se aplicam aos até 50 chamados recentes carregados.
+    <p v-if="erroCategorias" role="status" class="hd:mt-3 hd:text-sm hd:text-slate-600">
+      {{ erroCategorias }}
     </p>
 
     <p
@@ -429,24 +476,60 @@ onBeforeUnmount(() => {
       {{ erro }}
     </p>
 
-    <p
-      v-else-if="chamadosFiltrados.length === 0"
-      role="status"
-      class="hd:py-6 hd:text-slate-600"
-    >
-      {{
-        chamados.length === 0
-          ? 'Nenhum chamado encontrado.'
-          : 'Nenhum chamado corresponde à busca ou à situação selecionada.'
-      }}
+       <p v-else-if="chamados.length === 0" role="status" class="hd:py-6 hd:text-slate-600">
+      Nenhum chamado encontrado.
     </p>
 
-   <TabelaChamados
-    v-else
-    :key="visaoAtual"
-    :chamados="chamadosFiltrados"
-    :visao="visaoAtual"
-   />
+    <TabelaChamados
+      v-else
+      :key="visaoAtual"
+      :chamados="chamados"
+      :visao="visaoAtual"
+    />
+
+    <nav
+      v-if="total > 0 && !erro"
+      aria-label="Paginação de chamados"
+      class="hd:mt-4 hd:flex hd:flex-wrap hd:items-center hd:justify-between hd:gap-3 hd:text-sm"
+    >
+      <label class="hd:flex hd:items-center hd:gap-2">
+        Por página
+        <select
+          v-model.number="tamanhoPagina"
+          :disabled="carregando"
+          class="hd:rounded-lg hd:border hd:border-solid hd:border-slate-300 hd:bg-white hd:px-2 hd:py-2"
+        >
+          <option :value="10">10</option>
+          <option :value="20">20</option>
+          <option :value="50">50</option>
+        </select>
+      </label>
+
+      <div class="hd:flex hd:flex-wrap hd:items-center hd:gap-2">
+        <button
+          type="button"
+          :disabled="carregando || paginaAtual <= 1"
+          class="botao-pagina"
+          @click="carregarChamados(false, paginaAtual - 1)"
+        >
+          Anterior
+        </button>
+
+        <span aria-live="polite">
+          Página {{ paginaAtual }} de {{ totalPaginas }} ·
+          {{ total }} {{ total === 1 ? 'chamado' : 'chamados' }}
+        </span>
+
+        <button
+          type="button"
+          :disabled="carregando || paginaAtual >= totalPaginas"
+          class="botao-pagina"
+          @click="carregarChamados(false, paginaAtual + 1)"
+        >
+          Próxima
+        </button>
+      </div>
+    </nav>
   </main>
 </template>
 
@@ -457,5 +540,17 @@ button {
 
 button:disabled {
   cursor: wait;
+}
+
+.botao-pagina {
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: white;
+  color: #334155;
+}
+
+.botao-pagina:disabled {
+  opacity: 0.55;
 }
 </style>

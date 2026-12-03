@@ -69,8 +69,8 @@ const tema = themeQuartz.withParams({
 })
 
 const colunaPadrao = {
-  sortable: true,
-  filter: 'agTextColumnFilter',
+  sortable: false,
+  filter: false,
   floatingFilter: false,
   suppressHeaderFilterButton: false,
   resizable: true,
@@ -183,7 +183,7 @@ const colunas = computed(() => [
   {
     field: 'prioridade',
     headerName: 'Prioridade',
-    minWidth: 145,
+    minWidth: 150,
     cellDataType: false,
     cellClass: 'celula-personalizada',
     cellRenderer: renderizador,
@@ -249,9 +249,6 @@ const colunas = computed(() => [
       :column-defs="colunas"
       :default-col-def="colunaPadrao"
       :get-row-id="obterIdLinha"
-      :pagination="true"
-      :pagination-page-size="20"
-      :pagination-page-size-selector="[10, 20, 50]"
       :enable-cell-text-selection="true"
       :ensure-dom-order="true"
       @cell-key-down="abrirDetalhesComTeclado"
