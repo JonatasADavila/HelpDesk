@@ -21,6 +21,7 @@ import AtribuirChamado from '../components/chamados/AtribuirChamado.vue'
 import AlterarSituacaoChamado from '../components/chamados/AlterarSituacaoChamado.vue'
 import AtividadeChamado from '../components/chamados/AtividadeChamado.vue'
 import AnexosMensagem from '../components/chamados/AnexosMensagem.vue'
+import ClassificacaoChamado from '../components/chamados/ClassificacaoChamado.vue'
 
 const rota = useRoute()
 const router = useRouter()
@@ -448,6 +449,13 @@ watch(
               </dd>
             </div>
           </dl>
+          <ClassificacaoChamado
+            :chamado="chamado"
+            :visao="visaoAtual"
+            :bloqueado="alterandoChamado"
+            @atualizado="tentativa++"
+            @ocupado="alterandoChamado = $event"
+          />
         </aside>
       </div>
     </article>

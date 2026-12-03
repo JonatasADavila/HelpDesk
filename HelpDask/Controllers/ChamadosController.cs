@@ -73,6 +73,20 @@ namespace HelpDask.Controllers
                 chamado.SolicitanteId == solicitanteId);
         }
 
+        [HttpGet("categorias")]
+        public async Task<IActionResult> ListarCategorias()
+        {
+            var categorias = await _context.CategoriasChamados
+                .AsNoTracking()
+                .OrderBy(categoria => categoria.Nome == "Outros")
+                .ThenBy(categoria => categoria.Nome)
+                .ThenBy(categoria => categoria.Id)
+                .Select(categoria => new { categoria.Id, categoria.Nome })
+                .ToListAsync(HttpContext.RequestAborted);
+
+            return Ok(categorias);
+        }
+
         [HttpGet]
         public async Task<IActionResult> Listar(
     [FromQuery] bool meus = false)
@@ -118,6 +132,12 @@ namespace HelpDask.Controllers
                         : null,
 
                     chamado.Prioridade,
+                    chamado.CategoriaId,
+                    CategoriaNome = chamado.Categoria != null
+                        ? chamado.Categoria.Nome
+                        : null,
+                    chamado.Impacto,
+                    chamado.Urgencia,
 
                     ResponsavelNome = chamado.Responsavel != null
                         ? chamado.Responsavel.NomeCompleto
@@ -225,6 +245,12 @@ namespace HelpDask.Controllers
                         : null,
 
                     chamado.Prioridade,
+                    chamado.CategoriaId,
+                    CategoriaNome = chamado.Categoria != null
+                        ? chamado.Categoria.Nome
+                        : null,
+                    chamado.Impacto,
+                    chamado.Urgencia,
 
                     ResponsavelNome = chamado.Responsavel != null
                         ? chamado.Responsavel.NomeCompleto
@@ -352,6 +378,79 @@ namespace HelpDask.Controllers
             {
                 mensagem =
                     "Este chamado já foi assumido por outra pessoa. As informações serão atualizadas."
+            });
+        }
+
+        [HttpPut("{id:int}/classificacao")]
+        [Authorize(Roles = PerfisAcesso.Principal + "," + PerfisAcesso.Administrador)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Classificar(
+            int id,
+            [FromBody] ClassificarChamadoRequest dados,
+            [FromQuery] bool meus = false)
+        {
+            var usuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrWhiteSpace(usuarioId))
+                return Unauthorized();
+
+            if (meus && User.IsInRole(PerfisAcesso.Principal))
+                return Forbid();
+
+            if (dados.Impacto is not ImpactoChamado impacto ||
+                !Enum.IsDefined(impacto) ||
+                dados.Urgencia is not UrgenciaChamado urgencia ||
+                !Enum.IsDefined(urgencia))
+            {
+                return BadRequest(new { mensagem = "Selecione um impacto e uma urgência válidos." });
+            }
+
+            var cancelamento = HttpContext.RequestAborted;
+
+            if (dados.CategoriaId is int categoriaId &&
+                !await _context.CategoriasChamados.AnyAsync(
+                    categoria => categoria.Id == categoriaId, cancelamento))
+            {
+                return BadRequest(new { mensagem = "A categoria selecionada não existe." });
+            }
+
+            var prioridade = ((int)impacto + (int)urgencia) switch
+            {
+                <= 3 => PrioridadeChamado.Baixa,
+                4 => PrioridadeChamado.Média,
+                5 => PrioridadeChamado.Alta,
+                _ => PrioridadeChamado.Critica
+            };
+
+            var consulta = ChamadosVisiveis(meus)
+                .Where(chamado => chamado.Id == id);
+
+            var alterados = await consulta
+                .Where(chamado => chamado.ResponsavelId == usuarioId
+                    && chamado.Situacao != SituacaoChamado.Fechado)
+                .ExecuteUpdateAsync(atualizacao => atualizacao
+                    .SetProperty(chamado => chamado.CategoriaId, dados.CategoriaId)
+                    .SetProperty(chamado => chamado.Impacto, (ImpactoChamado?)impacto)
+                    .SetProperty(chamado => chamado.Urgencia, (UrgenciaChamado?)urgencia)
+                    .SetProperty(chamado => chamado.Prioridade, (PrioridadeChamado?)prioridade),
+                    cancelamento);
+
+            if (alterados > 0)
+                return NoContent();
+
+            var atual = await consulta
+                .Select(chamado => new { chamado.ResponsavelId, chamado.Situacao })
+                .SingleOrDefaultAsync(cancelamento);
+
+            if (atual is null)
+                return NotFound();
+
+            if (atual.ResponsavelId != usuarioId)
+                return Forbid();
+
+            return Conflict(new
+            {
+                mensagem = "Chamados fechados não podem ser classificados."
             });
         }
 

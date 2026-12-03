@@ -9,6 +9,10 @@
         public List<AnexoChamado> Anexos { get; set; } = new();
         public SituacaoChamado Situacao { get; set; } = SituacaoChamado.Aberto;
         public PrioridadeChamado? Prioridade { get; set; }
+        public int? CategoriaId { get; set; }
+        public CategoriaChamado? Categoria { get; set; }
+        public ImpactoChamado? Impacto { get; set; }
+        public UrgenciaChamado? Urgencia { get; set; }
         public DateTimeOffset? DataAbertura { get; set; }
         public DateTimeOffset? DataResolucao { get; set; }
         public String? SolicitanteId { get; set; }

@@ -96,6 +96,27 @@ namespace HelpDask.Migrations
                     b.ToTable("AnexosMensagens");
                 });
 
+            modelBuilder.Entity("HelpDask.Models.CategoriaChamado", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Nome")
+                        .IsUnique();
+
+                    b.ToTable("CategoriasChamados", (string)null);
+                });
+
             modelBuilder.Entity("HelpDask.Models.Chamado", b =>
                 {
                     b.Property<int>("Id")
@@ -103,6 +124,9 @@ namespace HelpDask.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CategoriaId")
+                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("DataAbertura")
                         .HasColumnType("timestamp with time zone");
@@ -113,6 +137,9 @@ namespace HelpDask.Migrations
                     b.Property<string>("Descricao")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int?>("Impacto")
+                        .HasColumnType("integer");
 
                     b.Property<int?>("NumeroPessoal")
                         .HasColumnType("integer");
@@ -136,7 +163,12 @@ namespace HelpDask.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int?>("Urgencia")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CategoriaId");
 
                     b.HasIndex("ResponsavelId");
 
@@ -532,6 +564,11 @@ namespace HelpDask.Migrations
 
             modelBuilder.Entity("HelpDask.Models.Chamado", b =>
                 {
+                    b.HasOne("HelpDask.Models.CategoriaChamado", "Categoria")
+                        .WithMany()
+                        .HasForeignKey("CategoriaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("HelpDask.Models.Usuario", "Responsavel")
                         .WithMany()
                         .HasForeignKey("ResponsavelId")
@@ -546,6 +583,8 @@ namespace HelpDask.Migrations
                         .WithMany()
                         .HasForeignKey("SolicitanteId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Categoria");
 
                     b.Navigation("Responsavel");
 

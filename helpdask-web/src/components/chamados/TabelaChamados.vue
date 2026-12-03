@@ -162,6 +162,12 @@ const colunas = computed(() => [
     tooltip: (p) => p.value ?? '',
   },
   {
+    colId: 'categoriaNome',
+    headerName: 'Categoria',
+    minWidth: 145,
+    valueGetter: ({ data }) => data?.categoriaNome || 'Sem categoria',
+  },
+  {
     field: 'situacao',
     headerName: 'Situação',
     minWidth: 190,

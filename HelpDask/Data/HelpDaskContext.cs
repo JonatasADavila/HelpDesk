@@ -15,6 +15,7 @@ namespace HelpDask.Data
         public DbSet<Chamado> Chamados { get; set; }
         public DbSet<ContadorChamados> ContadoresChamados { get; set; }
         public DbSet<Setor> Setores { get; set; }
+        public DbSet<CategoriaChamado> CategoriasChamados { get; set; }
         public DbSet<HistoricoChamado> HistoricosChamados { get; set; }
         public DbSet<MensagemChamado> MensagensChamados { get; set; }
         public DbSet<AnexoMensagem> AnexosMensagens { get; set; }
@@ -24,6 +25,19 @@ namespace HelpDask.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+
+            builder.Entity<CategoriaChamado>(categoria =>
+            {
+                categoria.ToTable("CategoriasChamados");
+                categoria.Property(item => item.Nome).IsRequired().HasMaxLength(100);
+                categoria.HasIndex(item => item.Nome).IsUnique();
+            });
+
+            builder.Entity<Chamado>()
+                .HasOne(chamado => chamado.Categoria)
+                .WithMany()
+                .HasForeignKey(chamado => chamado.CategoriaId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             builder.Entity<Usuario>()
                 .Property(usuario => usuario.Ativa)
