@@ -11,6 +11,7 @@ import {
 } from '../services/permissoes'
 import { acompanharListaChamados } from '../services/acompanharListaChamados'
 import { usuarioAtual } from '../services/sessao'
+import CarregamentoArea from '../components/ui/CarregamentoArea.vue'
 
 const TabelaChamados = defineAsyncComponent(() =>
   import('../components/chamados/TabelaChamados.vue'),
@@ -460,32 +461,26 @@ onBeforeUnmount(() => {
       {{ erroCategorias }}
     </p>
 
-    <p
-      v-if="carregando"
-      role="status"
-      class="hd:py-6 hd:text-slate-600"
-    >
-      Carregando chamados...
-    </p>
+    <CarregamentoArea :ativo="carregando">
+      <p v-if="!carregando && erro" role="alert" class="hd:py-6 hd:text-red-700">
+        {{ erro }}
+      </p>
 
-    <p
-      v-else-if="erro"
-      role="alert"
-      class="hd:py-6 hd:text-red-700"
-    >
-      {{ erro }}
-    </p>
+      <p
+        v-else-if="!carregando && chamados.length === 0"
+        role="status"
+        class="hd:py-6 hd:text-slate-600"
+      >
+        Nenhum chamado encontrado.
+      </p>
 
-       <p v-else-if="chamados.length === 0" role="status" class="hd:py-6 hd:text-slate-600">
-      Nenhum chamado encontrado.
-    </p>
-
-    <TabelaChamados
-      v-else
-      :key="visaoAtual"
-      :chamados="chamados"
-      :visao="visaoAtual"
-    />
+      <TabelaChamados
+        v-else-if="!carregando"
+        :key="visaoAtual"
+        :chamados="chamados"
+        :visao="visaoAtual"
+      />
+    </CarregamentoArea>
 
     <nav
       v-if="total > 0 && !erro"

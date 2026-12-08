@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { ChevronDown, Headset, Ticket, Users } from 'lucide-vue-next'
+import { ChevronDown, Headset, Ticket, ChartLine, Users } from 'lucide-vue-next'
 import {
   podeAbrirChamados,
   podeVerTodosOsChamados,
@@ -139,6 +139,25 @@ const estaEmChamados = computed(() =>
 
               <Users :size="21" aria-hidden="true" />
               <span class="hd:font-semibold">Contas</span>
+            </RouterLink>
+          </li>
+
+          <li v-if="podeVerTodosOsChamados">
+            <RouterLink
+              :to="{ name: 'relatorios' }"
+              class="hd:relative hd:flex hd:items-center hd:gap-3 hd:rounded-xl hd:px-4 hd:py-3 hd:text-sm hd:no-underline"
+              :class="rota.name === 'relatorios'
+                ? 'hd:bg-white/15 hd:text-white'
+                : 'hd:text-slate-300 hd:hover:bg-white/5 hd:hover:text-white'"
+              @click="emitir('navegar')"
+            >
+              <span
+                v-if="rota.name === 'relatorios'"
+                class="hd:absolute hd:inset-y-2 hd:left-0 hd:w-1 hd:rounded-full hd:bg-marca"
+                aria-hidden="true"
+              />
+              <ChartLine :size="21" aria-hidden="true" />
+              <span class="hd:font-semibold">Relatórios</span>
             </RouterLink>
           </li>
         </ul>

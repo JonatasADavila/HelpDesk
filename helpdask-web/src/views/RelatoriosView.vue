@@ -1,0 +1,306 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import GraficoChamados from '../components/relatorios/GraficoChamados.vue'
+import { requisitarApi, SessaoExpiradaError } from '../services/api'
+import PeriodoRelatorio from '../components/relatorios/PeriodoRelatorio.vue'
+import CarregamentoArea from '../components/ui/CarregamentoArea.vue'
+
+const router = useRouter()
+const filtros = reactive({
+  inicio: '',
+  fim: '',
+  setorId: '',
+  categoriaId: '',
+  prioridade: '',
+})
+const setores = ref([])
+const categorias = ref([])
+const relatorio = ref(null)
+const carregando = ref(true)
+const erro = ref('')
+const erroFiltros = ref('')
+const agruparPor = ref('prioridade')
+const indicador = ref('abertos')
+const tipoTempo = ref('corridos')
+const controleFiltros = new AbortController()
+let controleConsulta = null
+
+const nomesPrioridade = { 1: 'Baixa', 2: 'Média', 3: 'Alta', 4: 'Crítica' }
+const camposMedia = {
+  corridos: 'mediaMinutosCorridos',
+  uteis: 'mediaMinutosUteis',
+  semEspera: 'mediaMinutosSemEspera',
+}
+
+function formatarTempo(valor) {
+  if (typeof valor !== 'number') return '—'
+
+  const minutos = Math.round(valor)
+  const horas = Math.floor(minutos / 60)
+  return horas ? `${horas} h ${minutos % 60} min` : `${minutos} min`
+}
+
+const cartoes = computed(() => {
+  const resumo = relatorio.value?.resumo
+  if (!resumo) return []
+
+  return [
+    { nome: 'Aberturas no período', valor: resumo.abertos },
+    { nome: 'Fechamentos no período', valor: resumo.fechados },
+    { nome: 'Abertos no período e ainda sem fechar', valor: resumo.aindaNaoFechados },
+    { nome: 'Tempo médio até fechar', valor: formatarTempo(resumo[camposMedia[tipoTempo.value]]) },
+  ]
+})
+
+async function tratarAcesso(falha) {
+  if (falha instanceof SessaoExpiradaError) {
+    await router.replace({ name: 'login' })
+    return true
+  }
+
+  return false
+}
+
+async function carregarFiltros() {
+  const sinal = controleFiltros.signal
+
+  try {
+    const resposta = await requisitarApi('/api/relatorios/chamados/filtros', {
+      cache: 'no-store',
+      signal: sinal,
+    })
+
+    if (!resposta.ok) throw new Error('Falha ao carregar filtros.')
+
+    const dados = await resposta.json()
+    if (sinal.aborted) return
+
+    setores.value = dados.setores
+    categorias.value = dados.categorias
+  } catch (falha) {
+    if (sinal.aborted || await tratarAcesso(falha)) return
+
+    erroFiltros.value = 'Não foi possível carregar as opções de setor e categoria.'
+  }
+}
+
+async function carregarRelatorio() {
+  controleConsulta?.abort()
+  const atual = new AbortController()
+  controleConsulta = atual
+  carregando.value = true
+  erro.value = ''
+
+  try {
+    const parametros = new URLSearchParams()
+
+    for (const [chave, valor] of Object.entries(filtros)) {
+      if (valor !== '') parametros.set(chave, String(valor))
+    }
+
+    const resposta = await requisitarApi(`/api/relatorios/chamados?${parametros}`, {
+      cache: 'no-store',
+      signal: atual.signal,
+    })
+
+    if (atual.signal.aborted) return
+
+    if (resposta.status === 403) {
+      await router.replace({ name: 'chamados' })
+      return
+    }
+
+    const dados = await resposta.json().catch(() => null)
+    if (atual.signal.aborted) return
+
+    if (!resposta.ok || !dados?.resumo || !Array.isArray(dados.porDia)) {
+      erro.value = dados?.mensagem || 'Não foi possível carregar o relatório.'
+      return
+    }
+
+    relatorio.value = dados
+    filtros.inicio = dados.inicio
+    filtros.fim = dados.fim
+  } catch (falha) {
+    if (atual.signal.aborted || await tratarAcesso(falha)) return
+
+    erro.value = 'Não foi possível carregar o relatório.'
+  } finally {
+    if (controleConsulta === atual && !atual.signal.aborted) {
+      carregando.value = false
+    }
+  }
+}
+
+onMounted(() => {
+  void carregarFiltros()
+  void carregarRelatorio()
+})
+
+onBeforeUnmount(() => {
+  controleFiltros.abort()
+  controleConsulta?.abort()
+})
+</script>
+
+<template>
+  <main class="hd:w-full hd:px-5 hd:py-7 hd:font-sans hd:sm:px-7">
+    <h1 class="hd:m-0 hd:text-3xl hd:font-bold hd:text-titulo">Relatórios</h1>
+
+    <form class="hd:mt-5" @submit.prevent="carregarRelatorio">
+      <fieldset :disabled="carregando" class="filtros-relatorio">
+        <PeriodoRelatorio
+          v-model:inicio="filtros.inicio"
+          v-model:fim="filtros.fim"
+          @aplicado="carregarRelatorio"
+        />
+
+        <label>
+          Setor
+          <select v-model="filtros.setorId">
+            <option value="">Todos os setores</option>
+            <option value="0">Sem setor</option>
+            <option v-for="setor in setores" :key="setor.id" :value="setor.id">
+              {{ setor.nome }}
+            </option>
+          </select>
+        </label>
+
+        <label>
+          Categoria
+          <select v-model="filtros.categoriaId">
+            <option value="">Todas as categorias</option>
+            <option value="0">Sem categoria</option>
+            <option v-for="categoria in categorias" :key="categoria.id" :value="categoria.id">
+              {{ categoria.nome }}
+            </option>
+          </select>
+        </label>
+
+        <label>
+          Prioridade
+          <select v-model="filtros.prioridade">
+            <option value="">Todas as prioridades</option>
+            <option v-for="(nome, id) in nomesPrioridade" :key="id" :value="id">
+              {{ nome }}
+            </option>
+          </select>
+        </label>
+
+        <button
+          type="submit"
+          class="hd:self-end hd:rounded-lg hd:border-0 hd:bg-marca hd:px-4 hd:py-2.5 hd:text-sm hd:font-semibold hd:text-white hd:disabled:opacity-50"
+        >
+          Aplicar filtros
+        </button>
+      </fieldset>
+    </form>
+
+    <p v-if="erroFiltros" role="status" class="hd:mt-3 hd:text-sm hd:text-slate-600">
+      {{ erroFiltros }}
+    </p>
+    <CarregamentoArea :ativo="carregando">
+      <p v-if="!carregando && erro" role="alert" class="hd:mt-5 hd:text-red-700">
+        {{ erro }}
+      </p>
+
+    <template v-else-if="relatorio">
+      <section class="hd:mt-5 hd:rounded-xl hd:border hd:border-solid hd:border-slate-200 hd:bg-white hd:p-5">
+        <header class="hd:mb-4 hd:border-0 hd:border-b hd:border-solid hd:border-slate-200 hd:pb-3">
+          <h2 class="hd:m-0 hd:text-xl hd:font-bold hd:text-titulo">
+            Tendências de atendimento
+          </h2>
+        </header>
+
+        <div class="filtros-relatorio hd:mt-4 hd:mb-4">
+          <label>
+            Indicador
+            <select v-model="indicador">
+              <option value="abertos">Aberturas</option>
+              <option value="fechados">Fechamentos</option>
+              <option value="tempo">Tempo médio até fechar</option>
+            </select>
+          </label>
+
+          <label>
+            Agrupar por
+            <select v-model="agruparPor">
+              <option value="prioridade">Prioridade</option>
+              <option value="setor">Setor</option>
+            </select>
+          </label>
+
+          <label>
+            Tipo de tempo
+            <select v-model="tipoTempo">
+              <option value="corridos">Horas corridas</option>
+              <option value="uteis">Horas úteis</option>
+              <option value="semEspera">Sem espera pelo funcionário</option>
+            </select>
+          </label>
+        </div>
+
+        <GraficoChamados
+          :inicio="relatorio.inicio"
+          :fim="relatorio.fim"
+          :por-dia="relatorio.porDia"
+          :agrupar-por="agruparPor"
+          :indicador="indicador"
+          :tipo-tempo="tipoTempo"
+        />
+
+        <dl class="hd:m-0 hd:mt-5 hd:grid hd:gap-4 hd:border-0 hd:border-t hd:border-solid hd:border-slate-200 hd:pt-4 hd:sm:grid-cols-2 hd:xl:grid-cols-4">
+          <div
+            v-for="cartao in cartoes"
+            :key="cartao.nome"
+            class="hd:flex hd:flex-col hd:gap-1"
+          >
+            <dt class="hd:order-2 hd:text-sm hd:text-slate-600">{{ cartao.nome }}</dt>
+            <dd class="hd:order-1 hd:m-0 hd:text-3xl hd:font-bold hd:text-titulo">
+              {{ cartao.valor }}
+            </dd>
+          </div>
+        </dl>
+
+        <p class="hd:mb-0 hd:mt-3 hd:text-xs hd:text-slate-600">
+          Fechamentos e médias usam os registros de fechamento do histórico.
+        </p>
+      </section>
+    </template>
+   </CarregamentoArea>
+  </main>
+</template>
+
+<style scoped>
+.filtros-relatorio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+}
+
+.filtros-relatorio label {
+  display: grid;
+  gap: 5px;
+  min-width: 140px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.filtros-relatorio input,
+.filtros-relatorio select {
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: white;
+  color: #0f172a;
+  font: inherit;
+  font-weight: 400;
+}
+</style>

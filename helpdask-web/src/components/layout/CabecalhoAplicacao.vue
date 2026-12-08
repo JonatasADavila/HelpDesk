@@ -127,11 +127,11 @@ onBeforeUnmount(() => {
       />
 
       <span
-        v-if="rota.name === 'contas'"
+        v-if="rota.name === 'contas' || rota.name === 'relatorios'"
         aria-current="page"
         class="hd:truncate hd:font-semibold hd:text-titulo"
       >
-        Contas
+        {{ rota.name === 'contas' ? 'Contas' : 'Relatórios' }}
       </span>
 
       <RouterLink
