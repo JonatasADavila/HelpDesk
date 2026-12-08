@@ -152,13 +152,13 @@ async function salvar() {
       Situação do chamado
     </label>
 
-    <div class="hd:relative">
+    <div class="hd:relative hd:w-full">
       <select
         :id="idSituacao"
         v-model.number="novaSituacao"
         :disabled="alterando"
-        class="hd:block hd:h-11 hd:max-w-full hd:appearance-none hd:rounded-lg
-               hd:border-0 hd:pl-4 hd:pr-12 hd:text-sm hd:font-semibold hd:disabled:opacity-60"
+        class="hd:block hd:h-11 hd:w-full hd:appearance-none hd:rounded-lg
+               hd:border-0 hd:pl-3 hd:pr-8 hd:text-sm hd:font-semibold hd:disabled:opacity-60"
         :class="corSelecionada"
       >
         <option
@@ -172,7 +172,7 @@ async function salvar() {
 
       <ChevronDown
         :size="16"
-        class="hd:pointer-events-none hd:absolute hd:top-1/2 hd:right-4
+        class="hd:pointer-events-none hd:absolute hd:top-1/2 hd:right-2
                hd:-translate-y-1/2 hd:text-slate-600"
         aria-hidden="true"
       />
@@ -182,7 +182,7 @@ async function salvar() {
       v-if="novaSituacao !== situacaoAtual"
       type="button"
       :disabled="alterando"
-      class="hd:inline-flex hd:h-11 hd:cursor-pointer hd:items-center hd:gap-2 hd:rounded-lg hd:border-0 hd:bg-marca hd:px-4 hd:text-sm hd:font-semibold hd:text-white hd:hover:bg-blue-700 hd:disabled:cursor-wait hd:disabled:opacity-60"
+      class="hd:inline-flex hd:ml-auto hd:h-9 hd:cursor-pointer hd:items-center hd:gap-2 hd:rounded-lg hd:border-0 hd:bg-marca hd:px-4 hd:text-sm hd:font-semibold hd:text-white hd:hover:bg-blue-700 hd:disabled:cursor-wait hd:disabled:opacity-60"
       @click="salvar"
     >
       <LoaderCircle

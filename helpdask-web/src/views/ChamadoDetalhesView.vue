@@ -261,13 +261,6 @@ watch(
             @ocupado="alterandoChamado = $event"
           />
 
-          <AlterarSituacaoChamado
-            :chamado="chamado"
-            :cores-situacao="coresSituacao"
-            @atualizado="tentativa++"
-            @erro="erroAtribuicao = $event"
-            @ocupado="alterandoChamado = $event"
-          />
         </fieldset>
       </header>
 
@@ -324,6 +317,17 @@ watch(
           >
             Informações do chamado
           </h2>
+
+          <fieldset class="hd:m-0 hd:mt-4 hd:min-w-0 hd:rounded-xl hd:border hd:border-solid hd:border-blue-200 hd:bg-white hd:px-3 hd:pb-3 hd:pt-2" :disabled="alterandoChamado">
+            <legend class="hd:px-1 hd:text-sm hd:font-semibold hd:text-blue-800">Situação do chamado</legend>
+            <AlterarSituacaoChamado
+              :chamado="chamado"
+              :cores-situacao="coresSituacao"
+              @atualizado="tentativa++"
+              @erro="erroAtribuicao = $event"
+              @ocupado="alterandoChamado = $event"
+            />
+          </fieldset>
 
           <dl class="hd:m-0 hd:mt-2">
             <div

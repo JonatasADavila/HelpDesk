@@ -1,4 +1,6 @@
-﻿namespace HelpDask.Models
+﻿using System.Text.Json;
+
+namespace HelpDask.Models
 {
     public class HistoricoChamado
     {
@@ -11,6 +13,7 @@
         public TipoEventoChamado Tipo { get; set; }
         public SituacaoChamado? SituacaoAnterior { get; set; }
         public SituacaoChamado? NovaSituacao { get; set; }
+        public JsonElement? DadosClassificacao { get; set; }
         public DateTimeOffset DataRegistro { get; set; }
     }
 }

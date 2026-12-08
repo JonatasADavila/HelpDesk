@@ -14,7 +14,7 @@ const props = defineProps({
 })
 
 const areaGrafico = ref(null)
-const intervalo = ref('dia')
+const intervalo = defineModel('intervalo', { type: String, default: 'dia' })
 
 const coresSetores = {
   teleagendamento: '#3b82f6',
@@ -111,6 +111,7 @@ const series = computed(() => {
       const valores = grupo.periodos.get(dia)
 
       return {
+        nomeGrupo: grupo.nome,
         data: Date.parse(`${dia}T00:00:00Z`),
         valor: tempo
           ? (valores?.quantidade ? valores.soma / valores.quantidade / 60 : null)
@@ -149,6 +150,8 @@ watchEffect((aoLimpar) => {
 
   const eixoX = grafico.xAxes.push(am5xy.DateAxis.new(raiz, {
     baseInterval: { timeUnit: mensal ? 'month' : 'day', count: 1 },
+    tooltip: am5.Tooltip.new(raiz, {}),
+    tooltipDateFormat: mensal ? 'MMM/yyyy' : 'dd/MM/yyyy',
     dateFormats: { day: 'dd/MM', month: 'MMM/yy' },
     periodChangeDateFormats: { day: 'dd/MM', month: 'MMM/yy' },
     renderer: am5xy.AxisRendererX.new(raiz, { minGridDistance: 58 }),
@@ -157,12 +160,29 @@ watchEffect((aoLimpar) => {
   const eixoY = grafico.yAxes.push(am5xy.ValueAxis.new(raiz, {
     min: 0,
     maxDeviation: 0,
+    maxPrecision: tempo ? undefined : 0,
     numberFormat: tempo ? "#.## 'h'" : '0',
     renderer: am5xy.AxisRendererY.new(raiz, { minGridDistance: 36 }),
   }))
 
+  const valor = tempo ? '{valueY.formatNumber("#.##")} h' : '{valueY.formatNumber("0")}'
+  const tooltipText = `[bold]{nomeGrupo}: ${valor}[/]`
+
   for (const dados of series.value) {
     const cor = am5.Color.fromString(dados.cor)
+    const tooltip = am5.Tooltip.new(raiz, {
+      pointerOrientation: 'down',
+      marginBottom: 3,
+      labelText: tooltipText,
+    })
+    tooltip.label.setAll({
+      fontSize: 16,
+      fontWeight: '700',
+      paddingTop: 4,
+      paddingBottom: 4,
+      paddingLeft: 8,
+      paddingRight: 8,
+    })
     const serie = grafico.series.push(am5xy.LineSeries.new(raiz, {
       name: dados.nome,
       xAxis: eixoX,
@@ -172,9 +192,7 @@ watchEffect((aoLimpar) => {
       stroke: cor,
       fill: cor,
       connect: false,
-      tooltip: am5.Tooltip.new(raiz, {
-        labelText: tempo ? '{valueY.formatNumber("#.##")} h' : '{valueY} chamados',
-      }),
+      tooltip,
     }))
 
     serie.strokes.template.setAll({ strokeWidth: 2 })
@@ -183,6 +201,57 @@ watchEffect((aoLimpar) => {
     }))
     serie.data.setAll(dados.pontos)
   }
+
+  const cursor = grafico.set('cursor', am5xy.XYCursor.new(raiz, { behavior: 'none' }))
+
+  cursor.events.on('cursormoved', ({ point }) => {
+    const area = grafico.plotContainer
+    const altura = area.height()
+    const pertoDaBase = altura - area.toLocal(point).y <= 8
+    let maisProximo = null
+    let menorDistancia = Infinity
+
+    for (const serie of grafico.series.values) {
+      if (serie.isHidden() || serie.isHiding()) continue
+
+      const mouse = serie.toLocal(point)
+      for (const [indice, item] of serie.dataItems.entries()) {
+        const coordenada = item.get('point')
+        if (item.get('valueY') == null || !coordenada || !grafico.inPlot(coordenada)) continue
+
+        const dx = mouse.x - coordenada.x
+        const distancia = pertoDaBase ? Math.abs(dx) : Math.hypot(dx, mouse.y - coordenada.y)
+        if (distancia < menorDistancia) {
+          menorDistancia = distancia
+          maisProximo = { serie, indice }
+        }
+      }
+    }
+
+    for (const serie of grafico.series.values) {
+      const mostrar = maisProximo && (pertoDaBase || serie === maisProximo.serie)
+      const item = mostrar ? serie.dataItems[maisProximo.indice] : undefined
+      serie.showDataItemTooltip(item)
+      if (pertoDaBase && item?.get('valueY') != null) {
+        const ponto = item.get('point')
+        if (ponto) {
+          const base = area.toGlobal({ x: 0, y: altura - 1 })
+          const posicao = serie.toGlobal(ponto)
+          serie.get('tooltip').set('pointTo', { x: posicao.x, y: base.y })
+        }
+      }
+    }
+
+    if (maisProximo) {
+      const item = maisProximo.serie.dataItems[maisProximo.indice]
+      const data = raiz.dateFormatter.format(new Date(item.get('valueX')), eixoX.get('tooltipDateFormat'))
+      eixoX.get('tooltip').label.set('text', data)
+    }
+  })
+
+  cursor.events.on('cursorhidden', () => {
+    grafico.series.each((serie) => serie.hideTooltip())
+  })
 
   const legenda = grafico.children.push(am5.Legend.new(raiz, {
     centerX: am5.p50,
@@ -195,15 +264,6 @@ watchEffect((aoLimpar) => {
 </script>
 
 <template>
-  <div class="intervalos" role="group" aria-label="Intervalo do gráfico">
-    <button type="button" :aria-pressed="intervalo === 'dia'" @click="intervalo = 'dia'">
-      Dias
-    </button>
-    <button type="button" :aria-pressed="intervalo === 'mes'" @click="intervalo = 'mes'">
-      Meses
-    </button>
-  </div>
-
   <div
     v-if="temDados"
     ref="areaGrafico"
@@ -217,32 +277,6 @@ watchEffect((aoLimpar) => {
 </template>
 
 <style scoped>
-.intervalos {
-  display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 999px;
-  background: #f1f5f9;
-}
-
-.intervalos button {
-  padding: 6px 16px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: #475569;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.intervalos button[aria-pressed='true'] {
-  background: white;
-  color: #1e3a8a;
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgb(15 23 42 / 12%);
-}
-
 .area-grafico {
   width: 100%;
   height: 370px;

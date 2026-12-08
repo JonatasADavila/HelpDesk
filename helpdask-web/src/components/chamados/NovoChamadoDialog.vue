@@ -107,7 +107,7 @@ onMounted(sincronizarDialogo)
     @close="emitir('fechar')"
   >
     <header
-      class="hd:flex hd:items-center hd:justify-between hd:gap-4 hd:border-0 hd:border-b hd:border-solid hd:border-slate-200 hd:px-6 hd:py-5"
+      class="cabecalho-dialogo hd:flex hd:items-center hd:justify-between hd:gap-4 hd:border-0 hd:border-b hd:border-solid hd:border-slate-200 hd:px-6 hd:py-5"
     >
       <div>
         <h2
@@ -134,7 +134,7 @@ onMounted(sincronizarDialogo)
     </header>
 
     <form
-      class="hd:space-y-5 hd:p-6"
+      class="formulario-chamado hd:space-y-5 hd:p-6"
       :aria-busy="enviando"
       @paste="colarArquivos"
       @submit.prevent="emitir('enviar')"
@@ -193,7 +193,7 @@ onMounted(sincronizarDialogo)
           class="hd:flex hd:flex-wrap hd:items-center hd:gap-x-3 hd:gap-y-2 hd:rounded-xl hd:border hd:border-dashed hd:p-3"
           :class="arrastandoArquivos
             ? 'hd:border-blue-500 hd:bg-blue-50'
-            : 'hd:border-slate-300 hd:bg-slate-50'"
+            : 'area-anexos'"
           @dragenter="entrarNaArea"
           @dragover.prevent
           @dragleave="sairDaArea"
@@ -259,7 +259,7 @@ onMounted(sincronizarDialogo)
         {{ erro }}
       </p>
 
-      <footer class="hd:flex hd:justify-end hd:gap-3 hd:pt-2">
+      <footer class="rodape-dialogo hd:flex hd:flex-wrap hd:justify-end hd:gap-3">
         <button
           type="button"
           :disabled="enviando"
@@ -300,4 +300,17 @@ onMounted(sincronizarDialogo)
 .dialogo::backdrop {
   background: rgb(15 23 42 / 45%);
 }
+.dialogo {
+  border: 1px solid #bfdbfe;
+  background: linear-gradient(180deg, #eff6ff 0, white 110px);
+}
+.cabecalho-dialogo { border-bottom-color: #dbeafe; }
+.cabecalho-dialogo h2 { color: #1e3a8a; }
+.formulario-chamado label { color: #1e40af; }
+.formulario-chamado :is(input[type='text'], textarea):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+.area-anexos { border-color: #bfdbfe; background: #f5f9ff; }
+.rodape-dialogo { border-top: 1px solid #dbeafe; padding-top: 16px; }
 </style>

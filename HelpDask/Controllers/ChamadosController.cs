@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Diagnostics;
 using System.Security.Claims;
+using System.Text.Json;
 
 namespace HelpDask.Controllers
 {
@@ -477,11 +478,16 @@ namespace HelpDask.Controllers
 
             var cancelamento = HttpContext.RequestAborted;
 
-            if (dados.CategoriaId is int categoriaId &&
-                !await _context.CategoriasChamados.AnyAsync(
-                    categoria => categoria.Id == categoriaId, cancelamento))
+            string? categoriaNome = null;
+            if (dados.CategoriaId is int categoriaId)
             {
-                return BadRequest(new { mensagem = "A categoria selecionada não existe." });
+                categoriaNome = await _context.CategoriasChamados
+                    .Where(categoria => categoria.Id == categoriaId)
+                    .Select(categoria => categoria.Nome)
+                    .SingleOrDefaultAsync(cancelamento);
+
+                if (categoriaNome is null)
+                    return BadRequest(new { mensagem = "A categoria selecionada não existe." });
             }
 
             var prioridade = ((int)impacto + (int)urgencia) switch
@@ -495,21 +501,17 @@ namespace HelpDask.Controllers
             var consulta = ChamadosVisiveis(meus)
                 .Where(chamado => chamado.Id == id);
 
-            var alterados = await consulta
-                .Where(chamado => chamado.ResponsavelId == usuarioId
-                    && chamado.Situacao != SituacaoChamado.Fechado)
-                .ExecuteUpdateAsync(atualizacao => atualizacao
-                    .SetProperty(chamado => chamado.CategoriaId, dados.CategoriaId)
-                    .SetProperty(chamado => chamado.Impacto, (ImpactoChamado?)impacto)
-                    .SetProperty(chamado => chamado.Urgencia, (UrgenciaChamado?)urgencia)
-                    .SetProperty(chamado => chamado.Prioridade, (PrioridadeChamado?)prioridade),
-                    cancelamento);
-
-            if (alterados > 0)
-                return NoContent();
-
             var atual = await consulta
-                .Select(chamado => new { chamado.ResponsavelId, chamado.Situacao })
+                .Select(chamado => new
+                {
+                    chamado.ResponsavelId,
+                    chamado.Situacao,
+                    chamado.CategoriaId,
+                    CategoriaNome = chamado.Categoria == null ? null : chamado.Categoria.Nome,
+                    chamado.Impacto,
+                    chamado.Urgencia,
+                    chamado.Prioridade
+                })
                 .SingleOrDefaultAsync(cancelamento);
 
             if (atual is null)
@@ -518,10 +520,77 @@ namespace HelpDask.Controllers
             if (atual.ResponsavelId != usuarioId)
                 return Forbid();
 
-            return Conflict(new
+            if (atual.Situacao == SituacaoChamado.Fechado)
+                return Conflict(new { mensagem = "Chamados fechados não podem ser classificados." });
+
+            if (atual.CategoriaId == dados.CategoriaId
+                && atual.Impacto == impacto
+                && atual.Urgencia == urgencia
+                && atual.Prioridade == prioridade)
             {
-                mensagem = "Chamados fechados não podem ser classificados."
+                return NoContent();
+            }
+
+            var autorNome = await ObterNomeAutorHistoricoAsync(usuarioId);
+            if (autorNome is null)
+                return Unauthorized();
+
+            await using var transacao = await _context.Database.BeginTransactionAsync(cancelamento);
+
+            var alterados = await consulta
+                .Where(chamado => chamado.ResponsavelId == usuarioId
+                    && chamado.Situacao != SituacaoChamado.Fechado
+                    && chamado.CategoriaId == atual.CategoriaId
+                    && chamado.Impacto == atual.Impacto
+                    && chamado.Urgencia == atual.Urgencia
+                    && chamado.Prioridade == atual.Prioridade)
+                .ExecuteUpdateAsync(atualizacao => atualizacao
+                    .SetProperty(chamado => chamado.CategoriaId, dados.CategoriaId)
+                    .SetProperty(chamado => chamado.Impacto, (ImpactoChamado?)impacto)
+                    .SetProperty(chamado => chamado.Urgencia, (UrgenciaChamado?)urgencia)
+                    .SetProperty(chamado => chamado.Prioridade, (PrioridadeChamado?)prioridade),
+                    cancelamento);
+
+            if (alterados == 0)
+            {
+                return Conflict(new
+                {
+                    mensagem = "O chamado mudou durante a alteração. Atualize a página antes de tentar novamente."
+                });
+            }
+
+            _context.HistoricosChamados.Add(new HistoricoChamado
+            {
+                ChamadoId = id,
+                AutorId = usuarioId,
+                AutorNome = autorNome,
+                Tipo = TipoEventoChamado.AlteracaoClassificacao,
+                DadosClassificacao = JsonSerializer.SerializeToElement(new
+                {
+                    anterior = new
+                    {
+                        categoriaId = atual.CategoriaId,
+                        categoriaNome = atual.CategoriaNome,
+                        impacto = atual.Impacto,
+                        urgencia = atual.Urgencia,
+                        prioridade = atual.Prioridade
+                    },
+                    nova = new
+                    {
+                        categoriaId = dados.CategoriaId,
+                        categoriaNome,
+                        impacto,
+                        urgencia,
+                        prioridade
+                    }
+                }),
+                DataRegistro = DateTimeOffset.UtcNow
             });
+
+            await _context.SaveChangesAsync(cancelamento);
+            await transacao.CommitAsync(cancelamento);
+
+            return NoContent();
         }
 
         [HttpPatch("{id:int}/situacao")]
@@ -687,7 +756,8 @@ namespace HelpDask.Controllers
                     evento.AutorNome,
                     evento.DataRegistro,
                     evento.SituacaoAnterior,
-                    evento.NovaSituacao
+                    evento.NovaSituacao,
+                    evento.DadosClassificacao
                 })
                 .ToListAsync(HttpContext.RequestAborted);
 

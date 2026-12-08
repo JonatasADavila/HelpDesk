@@ -4,7 +4,8 @@
     {
         Abertura = 1,
         Atribuicao = 2,
-        AlteracaoSituacao = 3
+        AlteracaoSituacao = 3,
+        AlteracaoClassificacao = 4
 
     }
 }

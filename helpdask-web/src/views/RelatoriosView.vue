@@ -21,6 +21,7 @@ const carregando = ref(true)
 const erro = ref('')
 const erroFiltros = ref('')
 const agruparPor = ref('prioridade')
+const intervalo = ref('dia')
 const indicador = ref('abertos')
 const tipoTempo = ref('corridos')
 const controleFiltros = new AbortController()
@@ -148,7 +149,7 @@ onBeforeUnmount(() => {
   <main class="hd:w-full hd:px-5 hd:py-7 hd:font-sans hd:sm:px-7">
     <h1 class="hd:m-0 hd:text-3xl hd:font-bold hd:text-titulo">Relatórios</h1>
 
-    <form class="hd:mt-5" @submit.prevent="carregarRelatorio">
+    <form class="painel-filtros hd:mt-5" @submit.prevent="carregarRelatorio">
       <fieldset :disabled="carregando" class="filtros-relatorio">
         <PeriodoRelatorio
           v-model:inicio="filtros.inicio"
@@ -190,7 +191,7 @@ onBeforeUnmount(() => {
 
         <button
           type="submit"
-          class="hd:self-end hd:rounded-lg hd:border-0 hd:bg-marca hd:px-4 hd:py-2.5 hd:text-sm hd:font-semibold hd:text-white hd:disabled:opacity-50"
+          class="aplicar-filtros hd:self-end hd:rounded-lg hd:border-0 hd:bg-marca hd:px-4 hd:py-2.5 hd:text-sm hd:font-semibold hd:text-white hd:disabled:opacity-50"
         >
           Aplicar filtros
         </button>
@@ -213,7 +214,8 @@ onBeforeUnmount(() => {
           </h2>
         </header>
 
-        <div class="filtros-relatorio hd:mt-4 hd:mb-4">
+        <div class="controles-grafico">
+          <div class="filtros-relatorio">
           <label>
             Indicador
             <select v-model="indicador">
@@ -239,9 +241,19 @@ onBeforeUnmount(() => {
               <option value="semEspera">Sem espera pelo funcionário</option>
             </select>
           </label>
+          </div>
+          <div class="intervalos" role="group" aria-label="Intervalo do gráfico">
+            <button type="button" :aria-pressed="intervalo === 'dia'" @click="intervalo = 'dia'">
+              Dias
+            </button>
+            <button type="button" :aria-pressed="intervalo === 'mes'" @click="intervalo = 'mes'">
+              Meses
+            </button>
+          </div>
         </div>
 
         <GraficoChamados
+          v-model:intervalo="intervalo"
           :inicio="relatorio.inicio"
           :fim="relatorio.fim"
           :por-dia="relatorio.porDia"
@@ -254,7 +266,7 @@ onBeforeUnmount(() => {
           <div
             v-for="cartao in cartoes"
             :key="cartao.nome"
-            class="hd:flex hd:flex-col hd:gap-1"
+            class="indicador-relatorio hd:flex hd:flex-col hd:gap-1"
           >
             <dt class="hd:order-2 hd:text-sm hd:text-slate-600">{{ cartao.nome }}</dt>
             <dd class="hd:order-1 hd:m-0 hd:text-3xl hd:font-bold hd:text-titulo">
@@ -303,4 +315,55 @@ onBeforeUnmount(() => {
   font: inherit;
   font-weight: 400;
 }
+.painel-filtros {
+  padding: 14px 16px;
+  border: 1px solid #dbe4ed;
+  border-radius: 12px;
+  background: white;
+}
+.painel-filtros label { flex: 1 1 140px; }
+.aplicar-filtros { min-height: 40px; white-space: nowrap; }
+.controles-grafico {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.indicador-relatorio {
+  padding: 12px 14px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  background: #f8fbff;
+}
+@media (max-width: 520px) {
+  .aplicar-filtros { width: 100%; }
+}
+.intervalos {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #f1f5f9;
+}
+
+.intervalos button {
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.intervalos button[aria-pressed='true'] {
+  background: white;
+  color: #1e3a8a;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 12%);
+}
+
 </style>
