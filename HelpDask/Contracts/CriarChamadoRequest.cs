@@ -11,5 +11,8 @@ namespace HelpDask.Contracts
         [Required(ErrorMessage = "Descreva o problema.")]
         [StringLength(500, ErrorMessage = "A descrição deve ter até 2000 caracteres.")]
         public string Descricao { get; set; } = string.Empty;
+
+        [Range(1, int.MaxValue, ErrorMessage = "Selecione uma categoria.")]
+        public int CategoriaId { get; set; }
     }
 }

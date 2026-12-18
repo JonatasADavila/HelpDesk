@@ -1,15 +1,21 @@
 <script setup>
-import { onMounted, onBeforeUnmount, computed, ref } from 'vue'
+import { onBeforeUnmount, computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { requisitarApi, SessaoExpiradaError } from '../services/api'
 import TabelaContas from '../components/contas/TabelaContas.vue'
+import ContaDetalhes from '../components/contas/ContaDetalhes.vue'
 import NovaContaDialog from '../components/contas/NovaContaDialog.vue'
-import { podeAdministrarContas } from '../services/permissoes'
+import { perfisPodemAbrirChamados, podeAdministrarContas } from '../services/permissoes'
 import RedefinirSenhaDialog from '../components/contas/RedefinirSenhaDialog.vue'
 import ConfirmarStatusContaDialog from '../components/contas/ConfirmarStatusContaDialog.vue'
 
+const props = defineProps({ id: String })
+const versaoConta = ref(0)
 const router = useRouter()
 const contas = ref([])
+const contasQuePodemAbrirChamados = computed(() =>
+  contas.value.filter(conta => conta.ativa && perfisPodemAbrirChamados(conta.perfis ?? [])),
+)
 const carregando = ref(true)
 const erro = ref('')
 
@@ -168,7 +174,9 @@ async function salvarConta(dados) {
     sucessoCadastro.value = id
       ? 'Conta atualizada com sucesso.'
       : 'Conta criada com sucesso.'
-    await carregarContas()
+
+    if (props.id) versaoConta.value++
+    else await carregarContas()
   } catch (falha) {
     if (atual.signal.aborted) return
 
@@ -210,7 +218,14 @@ function concluirRedefinicao() {
   sucessoCadastro.value = 'Senha redefinida com sucesso.'
 }
 
-onMounted(carregarContas)
+watch(() => props.id, () => {
+  fecharCadastro()
+  contaParaConfirmarStatus.value = null
+  contaParaRedefinir.value = null
+  sucessoCadastro.value = ''
+  controle?.abort()
+  if (!props.id) void carregarContas()
+}, { immediate: true })
 onBeforeUnmount(() => {
   controle?.abort()
   controleCadastro?.abort()
@@ -219,13 +234,13 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="hd:w-full hd:px-5 hd:py-7 hd:font-sans hd:sm:px-7 hd:lg:px-10">
-    <header class="hd:flex hd:flex-wrap hd:items-center hd:justify-between hd:gap-4">
-      <h1 class="hd:m-0 hd:text-3xl hd:font-bold hd:text-titulo">Contas</h1>
+    <header v-if="!id" class="contas-cabecalho">
+      <h1>Contas</h1>
 
       <button
         v-if="podeAdministrarContas"
         type="button"
-        class="hd:rounded-lg hd:border-0 hd:bg-marca hd:px-4 hd:py-2.5 hd:text-sm hd:font-semibold hd:text-white"
+        class="contas-nova"
         @click="abrirCadastro()"
       >
         Nova conta
@@ -262,7 +277,14 @@ onBeforeUnmount(() => {
       @fechar="contaParaRedefinir = null"
       @salvo="concluirRedefinicao"
     />
-    <p v-if="carregando" role="status" class="hd:mt-5 hd:text-slate-600">
+    <ContaDetalhes
+      v-if="id"
+      :id="id"
+      :versao="versaoConta"
+      @editar="abrirCadastro"
+    />
+
+    <p v-else-if="carregando" role="status" class="hd:mt-5 hd:text-slate-600">
       Carregando contas...
     </p>
 
@@ -273,15 +295,50 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <p v-else-if="contas.length === 0" class="hd:mt-5 hd:text-slate-600">
-      Nenhuma conta encontrada.
+    <p v-else-if="contasQuePodemAbrirChamados.length === 0" class="hd:mt-5 hd:text-slate-600">
+      Nenhuma conta ativa pode abrir chamados.
     </p>
 
     <TabelaContas
       v-else
-      :contas="contas"
-      :pode-administrar="podeAdministrarContas"
-      @editar="abrirCadastro"
+      :contas="contasQuePodemAbrirChamados"
     />
   </main>
 </template>
+
+<style scoped>
+.contas-cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 17px 20px;
+  border-radius: 10px;
+  background: var(--cor-menu, #203342);
+  color: white;
+}
+
+.contas-cabecalho h1 {
+  margin: 0;
+  font-size: clamp(24px, 2.5vw, 31px);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+.contas-nova {
+  min-height: 40px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--cor-primaria, #065dff);
+  color: white;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.contas-nova:hover {
+  background: #1d4ed8;
+}
+</style>

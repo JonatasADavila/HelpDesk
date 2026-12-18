@@ -17,14 +17,12 @@ export const podeVerTodosOsChamados = computed(
     perfis.value.includes('AdministradorTI'),
 )
 
-export const podeAbrirChamados = computed(
-  () =>
-    !perfis.value.includes('AdministradorPrincipal') &&
-    (
-      perfis.value.includes('AdministradorTI') ||
-      perfis.value.includes('Funcionario')
-    ),
-)
+export function perfisPodemAbrirChamados(lista = []) {
+  return !lista.includes('AdministradorPrincipal') &&
+    (lista.includes('AdministradorTI') || lista.includes('Funcionario'))
+}
+
+export const podeAbrirChamados = computed(() => perfisPodemAbrirChamados(perfis.value))
 
 export function resolverVisaoChamados(visaoSolicitante) {
   if (!podeVerTodosOsChamados.value) {

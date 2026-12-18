@@ -1,6 +1,7 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { RouterLink, onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import AvisoPrioridadeChamado from '../components/chamados/AvisoPrioridadeChamado.vue'
 import {
   AlertCircle,
   ArrowLeft,
@@ -16,7 +17,7 @@ import { formatarData } from '../utils/formatarData'
 import { obterIniciais } from '../utils/iniciais'
 import { corAvatar } from '../utils/corAvatar'
 import { requisitarApi, SessaoExpiradaError } from '../services/api'
-import { resolverVisaoChamados } from '../services/permissoes'
+import { podeConsultarContas, resolverVisaoChamados } from '../services/permissoes'
 import AtribuirChamado from '../components/chamados/AtribuirChamado.vue'
 import AlterarSituacaoChamado from '../components/chamados/AlterarSituacaoChamado.vue'
 import AtividadeChamado from '../components/chamados/AtividadeChamado.vue'
@@ -34,14 +35,71 @@ const tentativa = ref(0)
 const erroAtribuicao = ref('')
 const alterandoChamado = ref(false)
 
+const prioridadePendente = computed(() =>
+  chamado.value?.souResponsavel === true &&
+  chamado.value.prioridade == null &&
+  Number(chamado.value.situacao) !== 5,
+)
+
+const avisoDeSaida = ref(false)
+let decisaoPendente = null
+
+function confirmarSaida() {
+  if (!prioridadePendente.value) return true
+
+  if (!decisaoPendente) {
+    let concluir
+    const resposta = new Promise(resolve => { concluir = resolve })
+    decisaoPendente = { resposta, concluir }
+    avisoDeSaida.value = true
+  }
+
+  return decisaoPendente.resposta
+}
+
+function concluirAviso(podeSair) {
+  const decisao = decisaoPendente
+  decisaoPendente = null
+  avisoDeSaida.value = false
+  decisao?.concluir(podeSair)
+}
+
+onBeforeRouteLeave((destino) =>
+  destino.name === 'login' ? true : confirmarSaida(),
+)
+
+onBeforeRouteUpdate((destino, origem) =>
+  destino.params.id === origem.params.id ? true : confirmarSaida(),
+)
+
+function avisarAoFechar(evento) {
+  evento.preventDefault()
+  evento.returnValue = true
+}
+
+watch(prioridadePendente, (pendente, _anterior, limpar) => {
+  if (!pendente) return
+
+  window.addEventListener('beforeunload', avisarAoFechar)
+  limpar(() => window.removeEventListener('beforeunload', avisarAoFechar))
+})
+
+onBeforeUnmount(() => concluirAviso(false))
 const visaoAtual = computed(() =>
   resolverVisaoChamados(rota.query.visao),
 )
 
-const destinoLista = computed(() => ({
-  name: 'chamados',
-  query: { visao: visaoAtual.value },
-}))
+const origemConta = computed(() =>
+  podeConsultarContas.value && typeof rota.query.origemConta === 'string'
+    ? rota.query.origemConta
+    : '',
+)
+
+const destinoLista = computed(() =>
+  origemConta.value
+    ? { name: 'conta-detalhes', params: { id: origemConta.value } }
+    : { name: 'chamados', query: { visao: visaoAtual.value } },
+)
 
 const rotuloNumero = computed(() =>
   visaoAtual.value === 'meus' ? 'Nº pessoal' : 'Protocolo',
@@ -87,7 +145,8 @@ async function carregarChamado(id, visao, sinal) {
   carregando.value = true
   erro.value = ''
   naoEncontrado.value = false
-  chamado.value = null
+
+  if (String(chamado.value?.id) !== String(id)) chamado.value = null
 
   try {
     const parametros = new URLSearchParams({
@@ -165,10 +224,10 @@ watch(
   >
     <RouterLink
       :to="destinoLista"
-      class="hd:mb-6 hd:inline-flex hd:items-center hd:gap-2 hd:text-sm hd:font-semibold hd:text-marca hd:no-underline hd:hover:underline"
+      class="voltar-chamado"
     >
-      <ArrowLeft :size="19" aria-hidden="true" />
-      Voltar para chamados
+      <ArrowLeft :size="17" aria-hidden="true" />
+      {{ origemConta ? 'Voltar para a conta' : 'Voltar para chamados' }}
     </RouterLink>
 
     <div
@@ -220,48 +279,39 @@ watch(
     </section>
 
     <article v-else-if="chamado">
-      <header
-        class="hd:mb-6 hd:flex hd:flex-wrap hd:items-start hd:justify-between hd:gap-4"
-      >
-        <div class="hd:min-w-0 hd:flex-1">
-          <div class="hd:flex hd:flex-wrap hd:items-center hd:gap-3">
-            <h1
-              class="descricao hd:m-0 hd:text-3xl hd:leading-tight hd:font-bold hd:tracking-tight hd:text-titulo"
-            >
-              {{ chamado.titulo || 'Sem título' }}
-            </h1>
-
-            <span
-              class="hd:inline-flex hd:shrink-0 hd:items-center hd:gap-2 hd:rounded-full hd:px-3 hd:py-1.5 hd:text-sm hd:font-semibold"
-              :class="prioridade.classe"
-            >
-              <Flag :size="16" aria-hidden="true" />
-              {{ prioridade.texto }}
-            </span>
-          </div>
-
-          <p class="hd:mb-0 hd:mt-3 hd:text-sm hd:leading-6 hd:text-slate-600">
+      <header class="resumo-chamado">
+        <div class="resumo-chamado-identidade">
+          <p class="resumo-chamado-protocolo">
+            <Ticket :size="15" aria-hidden="true" />
             {{ rotuloNumero }} #{{ chamado.numeroExibicao }}
+          </p>
 
-            <span class="hd:mx-2" aria-hidden="true">·</span>
+          <h1>{{ chamado.titulo || 'Sem título' }}</h1>
 
+          <p class="resumo-chamado-data">
+            <CalendarDays :size="15" aria-hidden="true" />
             Aberto em {{ formatarData(chamado.dataAbertura) }}
           </p>
         </div>
 
-        <fieldset
-          :disabled="alterandoChamado"
-          aria-label="Ações do chamado"
-          class="hd:m-0 hd:flex hd:min-w-0 hd:flex-wrap hd:items-center hd:gap-3 hd:border-0 hd:p-0"
-        >
-          <AtribuirChamado
-            :chamado="chamado"
-            @atualizado="tentativa++"
-            @erro="erroAtribuicao = $event"
-            @ocupado="alterandoChamado = $event"
-          />
+        <div class="resumo-chamado-acoes">
+          <span
+            class="hd:inline-flex hd:items-center hd:gap-1.5 hd:rounded-full hd:px-3 hd:py-1.5 hd:text-sm hd:font-semibold"
+            :class="prioridade.classe"
+          >
+            <Flag :size="15" aria-hidden="true" />
+            {{ prioridade.texto }}
+          </span>
 
-        </fieldset>
+          <fieldset :disabled="alterandoChamado" aria-label="Ações do chamado">
+            <AtribuirChamado
+              :chamado="chamado"
+              @atualizado="tentativa++"
+              @erro="erroAtribuicao = $event"
+              @ocupado="alterandoChamado = $event"
+            />
+          </fieldset>
+        </div>
       </header>
 
       <p
@@ -463,10 +513,93 @@ watch(
         </aside>
       </div>
     </article>
+   <AvisoPrioridadeChamado v-if="avisoDeSaida" @decidir="concluirAviso" />
   </main>
 </template>
 
 <style scoped>
+.voltar-chamado {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 13px;
+  padding: 5px 0;
+  color: var(--cor-primaria, #065dff);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.voltar-chamado:hover {
+  text-decoration: underline;
+}
+
+.resumo-chamado {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px 20px;
+  margin-bottom: 20px;
+  padding: 17px 20px;
+  border: 1px solid #d6e2ef;
+  border-inline-start: 4px solid var(--cor-primaria, #065dff);
+  border-radius: 10px;
+  background: white;
+}
+
+.resumo-chamado h1 {
+  margin: 6px 0 9px;
+  color: #0f172a;
+  font-size: clamp(23px, 2.5vw, 30px);
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.resumo-chamado-protocolo,
+.resumo-chamado-data {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: #526579;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.resumo-chamado-protocolo {
+  color: #174e8e;
+  font-weight: 700;
+}
+
+.resumo-chamado-acoes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 9px;
+}
+
+.resumo-chamado-acoes fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@media (max-width: 560px) {
+  .resumo-chamado {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px 16px;
+  }
+
+  .resumo-chamado-acoes {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+}
+
 .descricao {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

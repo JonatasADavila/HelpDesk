@@ -21,10 +21,11 @@ namespace HelpDask.Services
             _logger = logger;
         }
 
-        public async Task<Chamado> CriarAsync(
+        public async Task<Chamado?> CriarAsync(
             string solicitanteId,
             string titulo,
             string descricao,
+            int categoriaId,
             CancellationToken cancellationToken = default,
             IReadOnlyList<AnexoPreparado>? anexos = null)
         {
@@ -46,6 +47,12 @@ namespace HelpDask.Services
 
                     var banco = escopo.ServiceProvider
                         .GetRequiredService<HelpDaskContext>();
+
+                    if (!await banco.CategoriasChamados.AnyAsync(
+                        categoria => categoria.Id == categoriaId, cancellationToken))
+                    {
+                        return null;
+                    }
 
                     var solicitante = await banco.Users
                         .Where(usuario => usuario.Id == solicitanteId)
@@ -87,6 +94,7 @@ namespace HelpDask.Services
                     {
                         SolicitanteId = solicitanteId,
                         SetorId = solicitante.SetorId,
+                        CategoriaId = categoriaId,
                         NumeroPessoal = contador.UltimoNumero,
                         Titulo = titulo.Trim(),
                         Descricao = descricao.Trim(),

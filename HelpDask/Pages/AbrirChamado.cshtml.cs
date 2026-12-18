@@ -6,18 +6,14 @@ using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using HelpDask.Services;
 using Microsoft.EntityFrameworkCore;
+using HelpDask.Data;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace HelpDask.Pages
 {
     [Authorize(Policy = PoliticasAcesso.CriarChamados)]
-    public class AbrirChamadoModel : PageModel
+    public class AbrirChamadoModel(CriacaoChamadoService criacao, HelpDaskContext contexto) : PageModel
     {
-        private readonly CriacaoChamadoService _criacao;
-
-        public AbrirChamadoModel(CriacaoChamadoService criacao)
-        {
-            _criacao = criacao;
-        }
 
         [BindProperty]
         [Required(ErrorMessage = "Informe o título do problema.")]
@@ -31,14 +27,28 @@ namespace HelpDask.Pages
 
         public string Descricao { get; set; } = string.Empty;
 
+        [BindProperty]
+        [Range(1, int.MaxValue, ErrorMessage = "Selecione uma categoria.")]
+        public int CategoriaId { get; set; }
+
+        public IEnumerable<SelectListItem> Categorias { get; private set; } = [];
+
         [TempData]
         public string? MensagemSucesso { get; set; }
-        public void OnGet()
+        public async Task OnGetAsync()
         {
+            var categorias = await contexto.CategoriasChamados.AsNoTracking()
+                .OrderBy(categoria => categoria.Nome == "Outros")
+                .ThenBy(categoria => categoria.Nome)
+                .ThenBy(categoria => categoria.Id)
+                .ToListAsync(HttpContext.RequestAborted);
 
+            Categorias = new SelectList(categorias, "Id", "Nome", CategoriaId);
         }
         public async Task<IActionResult> OnPostAsync()
         {
+            await OnGetAsync();
+
             if (!ModelState.IsValid)
             {
                 return Page();
@@ -54,11 +64,18 @@ namespace HelpDask.Pages
 
             try
             {
-                var chamado = await _criacao.CriarAsync(
-                    solicitanteId,
-                    Titulo,
-                    Descricao,
+                var chamado = await criacao.CriarAsync(
+                     solicitanteId,
+                     Titulo,
+                     Descricao,
+                     CategoriaId,
                      HttpContext.RequestAborted);
+
+                if (chamado is null)
+                {
+                    ModelState.AddModelError(nameof(CategoriaId), "A categoria selecionada não existe.");
+                    return Page();
+                }
 
                 MensagemSucesso =
                     $"Seu chamado nº {chamado.NumeroPessoal} foi aberto. "

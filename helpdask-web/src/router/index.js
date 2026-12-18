@@ -29,6 +29,13 @@ const router = createRouter({
       meta: { exigeLogin: true, exigeConsultaContas: true },
     },
     {
+      path: '/contas/:id',
+      name: 'conta-detalhes',
+      component: ContasView,
+      props: true,
+      meta: { exigeLogin: true, exigeConsultaContas: true },
+    },
+    {
       path: '/relatorios',
       name: 'relatorios',
       component: () => import('../views/RelatoriosView.vue'),

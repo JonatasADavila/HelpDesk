@@ -54,13 +54,14 @@ async function sair() {
       @sair="sair"
     />
 
-    <MenuLateral
-      id="menu-lateral"
-      v-show="menuAberto"
-      class="area-menu"
-      :nome-usuario="usuarioAtual.nomeCompleto"
-      @navegar="fecharMenuEmTelaPequena"
-    />
+    <div id="menu-lateral" class="area-menu" :inert="!menuAberto">
+      <div class="menu-recorte">
+        <MenuLateral
+          :nome-usuario="usuarioAtual.nomeCompleto"
+          @navegar="fecharMenuEmTelaPequena"
+        />
+      </div>
+    </div>
 
     <div class="area-conteudo">
       <p v-if="erroSessao" class="aviso" role="alert">
@@ -90,21 +91,21 @@ async function sair() {
 
 <style scoped>
 .estrutura {
+  --largura-menu: 270px;
+  --transicao-menu: 460ms cubic-bezier(0.25, 0.1, 0.25, 1);
   display: grid;
-  grid-template-columns: 270px minmax(0, 1fr);
+  grid-template-columns: var(--largura-menu) minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   grid-template-areas:
     'menu cabecalho'
     'menu conteudo';
   min-height: 100dvh;
   background: var(--cor-fundo);
+  transition: grid-template-columns var(--transicao-menu);
 }
 
 .estrutura.menu-fechado {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    'cabecalho'
-    'conteudo';
+  grid-template-columns: 0px minmax(0, 1fr);
 }
 
 .area-cabecalho {
@@ -118,8 +119,19 @@ async function sair() {
   grid-area: menu;
   position: sticky;
   top: 0;
+  width: var(--largura-menu);
   height: 100dvh;
   overflow-y: auto;
+  transform: translateX(0);
+  transition: transform var(--transicao-menu);
+}
+
+.estrutura.menu-fechado .area-menu {
+  transform: translateX(-100%);
+}
+
+.menu-recorte {
+  height: 100%;
 }
 
 .area-conteudo {
@@ -138,7 +150,8 @@ async function sair() {
 }
 
 @media (max-width: 900px) {
-  .estrutura {
+  .estrutura,
+  .estrutura.menu-fechado {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto 1fr;
     grid-template-areas:
@@ -147,16 +160,36 @@ async function sair() {
       'conteudo';
   }
 
-  .estrutura.menu-fechado {
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      'cabecalho'
-      'conteudo';
+  .area-menu {
+    display: grid;
+    grid-template-rows: 1fr;
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: hidden;
+    transition: grid-template-rows var(--transicao-menu);
   }
 
-  .area-menu {
-    position: static;
+  .estrutura.menu-fechado .area-menu {
+    grid-template-rows: 0fr;
+    transform: none;
+  }
+
+  .menu-recorte {
+    min-height: 0;
     height: auto;
+    transform: translateX(0);
+    transition: transform var(--transicao-menu);
+  }
+
+  .estrutura.menu-fechado .menu-recorte {
+    transform: translateX(-100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .estrutura {
+    --transicao-menu: 0ms;
   }
 }
 </style>

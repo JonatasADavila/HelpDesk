@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import GraficoChamados from '../components/relatorios/GraficoChamados.vue'
+import PainelChamadosPorSetor from '../components/relatorios/PainelChamadosPorSetor.vue'
 import { requisitarApi, SessaoExpiradaError } from '../services/api'
 import PeriodoRelatorio from '../components/relatorios/PeriodoRelatorio.vue'
 import CarregamentoArea from '../components/ui/CarregamentoArea.vue'
@@ -17,6 +18,7 @@ const filtros = reactive({
 const setores = ref([])
 const categorias = ref([])
 const relatorio = ref(null)
+const filtrosAplicados = ref('')
 const carregando = ref(true)
 const erro = ref('')
 const erroFiltros = ref('')
@@ -120,6 +122,9 @@ async function carregarRelatorio() {
       return
     }
 
+    parametros.set('inicio', dados.inicio)
+    parametros.set('fim', dados.fim)
+    filtrosAplicados.value = parametros.toString()
     relatorio.value = dados
     filtros.inicio = dados.inicio
     filtros.fim = dados.fim
@@ -146,8 +151,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="hd:w-full hd:px-5 hd:py-7 hd:font-sans hd:sm:px-7">
-    <h1 class="hd:m-0 hd:text-3xl hd:font-bold hd:text-titulo">Relatórios</h1>
+  <main class="pagina-relatorios hd:w-full hd:px-5 hd:py-7 hd:font-sans hd:sm:px-7">
+    <h1 class="titulo-relatorio hd:m-0 hd:text-3xl hd:font-bold hd:text-titulo">Relatórios</h1>
 
     <form class="painel-filtros hd:mt-5" @submit.prevent="carregarRelatorio">
       <fieldset :disabled="carregando" class="filtros-relatorio">
@@ -217,7 +222,7 @@ onBeforeUnmount(() => {
         <div class="controles-grafico">
           <div class="filtros-relatorio">
           <label>
-            Indicador
+             Indicador
             <select v-model="indicador">
               <option value="abertos">Aberturas</option>
               <option value="fechados">Fechamentos</option>
@@ -279,6 +284,12 @@ onBeforeUnmount(() => {
           Fechamentos e médias usam os registros de fechamento do histórico.
         </p>
       </section>
+
+      <PainelChamadosPorSetor
+        v-if="Array.isArray(relatorio.aberturasPorFuncionario)"
+        :setores="relatorio.aberturasPorFuncionario"
+        :filtros-aplicados="filtrosAplicados"
+      />
     </template>
    </CarregamentoArea>
   </main>
@@ -365,5 +376,105 @@ onBeforeUnmount(() => {
   font-weight: 600;
   box-shadow: 0 1px 3px rgb(15 23 42 / 12%);
 }
+</style>
 
+<style scoped>
+.pagina-relatorios {
+  width: min(100%, 1540px);
+  margin-inline: auto;
+  padding: 24px clamp(14px, 2.8vw, 38px) 36px;
+}
+
+.pagina-relatorios .titulo-relatorio {
+  margin: 0 0 18px;
+  padding: 17px 22px;
+  border-radius: 8px;
+  background: var(--cor-menu, #203342);
+  color: #fff;
+  font-size: clamp(25px, 3vw, 32px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.pagina-relatorios :is(.painel-filtros, .relatorio-filtros) {
+  padding: 14px 16px;
+  border: 1px solid #d2dde6;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.pagina-relatorios :is(.aplicar-filtros, .relatorio-aplicar) {
+  background: #174e8e;
+  border-radius: 6px;
+}
+
+.pagina-relatorios section:has(> dl > .indicador-relatorio) {
+  display: flex;
+  flex-direction: column;
+}
+
+.pagina-relatorios dl:has(> .indicador-relatorio) {
+  order: -1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0 0 20px;
+  padding: 0;
+  border: 1px solid #d9e2e9;
+  border-radius: 6px;
+}
+
+.pagina-relatorios .indicador-relatorio {
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.pagina-relatorios .indicador-relatorio + .indicador-relatorio {
+  border-inline-start: 1px solid #d9e2e9;
+}
+
+.pagina-relatorios .controles-grafico {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #f1f5f9;
+}
+
+.pagina-relatorios :deep(section:not(.painel-setores) .grade-setores) {
+  gap: 1px;
+  border: 1px solid #d9e2e9;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #d9e2e9;
+}
+
+.pagina-relatorios :deep(section:not(.painel-setores) .cartao-setor) {
+  padding: 15px;
+  border: 0;
+  border-radius: 0;
+}
+
+.pagina-relatorios :deep(section:not(.painel-setores) .rosca-setor) {
+  height: 184px;
+}
+
+.pagina-relatorios :deep(section:not(.painel-setores) .rosca-vazia) {
+  width: 164px;
+  border-width: 34px;
+}
+
+@media (max-width: 650px) {
+  .pagina-relatorios dl:has(> .indicador-relatorio) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pagina-relatorios .indicador-relatorio:nth-child(3) {
+    border-inline-start: 0;
+  }
+
+  .pagina-relatorios .indicador-relatorio:nth-child(n + 3) {
+    border-top: 1px solid #d9e2e9;
+  }
+}
 </style>

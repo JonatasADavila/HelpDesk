@@ -11,12 +11,12 @@
     --color-titulo: #0f172a;
 }
 
-:root{
-   --cor-menu: #203342;
-   --cor-primaria: #065dff;
-   --cor-fundo: #eef4fa;
-   --cor-superficie: #fff;
-   --cor-borda: #d5dde3;
+:root {
+  --cor-menu: #203342;
+  --cor-primaria: #065dff;
+  --cor-fundo: #ededed;
+  --cor-superficie: #fff;
+  --cor-borda: #d5dde3;
 }
 
 @layer base {

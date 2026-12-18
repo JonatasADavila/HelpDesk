@@ -11,8 +11,10 @@ const props = defineProps({
   agruparPor: { type: String, default: 'prioridade' },
   indicador: { type: String, default: 'abertos' },
   tipoTempo: { type: String, default: 'corridos' },
+  mostrarZeros: { type: Boolean, default: false },
 })
 
+const emit = defineEmits(['pronto'])
 const areaGrafico = ref(null)
 const intervalo = defineModel('intervalo', { type: String, default: 'dia' })
 
@@ -36,7 +38,18 @@ const camposTempo = {
   semEspera: 'somaMinutosSemEspera',
 }
 
+const coresPessoas = ['#2563eb', '#ea580c', '#7c3aed', '#047857', '#be185d', '#0891b2', '#a16207']
+
 function identificarGrupo(item) {
+  if (props.agruparPor === 'conta') {
+    return {
+      id: item.contaId,
+      nome: item.contaNome,
+      cor: item.corConta ?? coresPessoas[item.indiceCor] ??
+        am5.Color.fromHSL((item.indiceCor * 0.381966) % 1, 0.7, 0.45).toCSSHex(),
+    }
+  }
+
   if (props.agruparPor === 'setor') {
     const nome = item.setorNome || 'Sem setor'
     const chaveCor = nome.toLocaleLowerCase('pt-BR').replace(/\s/g, '')
@@ -50,7 +63,7 @@ function identificarGrupo(item) {
 
   return {
     id: item.prioridade ?? 'sem-prioridade',
-    ...(prioridades[item.prioridade] ?? { nome: 'Sem prioridade', cor: '#94a3b8' }),
+    ...(prioridades[item.prioridade] ?? { nome: 'A classificar', cor: '#94a3b8' }),
   }
 }
 
@@ -122,6 +135,7 @@ const series = computed(() => {
 })
 
 const temDados = computed(() =>
+  ((props.agruparPor === 'conta' || props.mostrarZeros) && series.value.length > 0) ||
   series.value.some((serie) =>
     serie.pontos.some((ponto) =>
       props.indicador === 'tempo' ? ponto.valor !== null : ponto.valor > 0,
@@ -260,6 +274,8 @@ watchEffect((aoLimpar) => {
   }))
 
   legenda.data.setAll(grafico.series.values)
+
+  raiz.events.once('frameended', () => emit('pronto'))
 })
 </script>
 

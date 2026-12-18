@@ -1,6 +1,6 @@
 <script setup>
 import { computed, markRaw } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { AgGridVue } from 'ag-grid-vue3'
 import {
   CellStyleModule,
@@ -46,7 +46,11 @@ const props = defineProps({
 })
 
 const router = useRouter()
-const contexto = computed(() => ({ visao: props.visao }))
+const rota = useRoute()
+const contexto = computed(() => ({
+  visao: props.visao,
+  origemConta: rota.name === 'conta-detalhes' ? rota.params.id : undefined,
+}))
 const renderizador = markRaw(CelulaChamado)
 
 const tema = themeQuartz.withParams({
@@ -118,7 +122,7 @@ function abrirDetalhesComTeclado(evento) {
   router.push({
     name: 'chamado-detalhes',
     params: { id: evento.data.id },
-    query: { visao: props.visao },
+    query: contexto.value,
   })
 }
 

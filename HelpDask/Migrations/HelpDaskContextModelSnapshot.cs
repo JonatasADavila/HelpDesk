@@ -316,6 +316,35 @@ namespace HelpDask.Migrations
                     b.ToTable("MensagensChamados");
                 });
 
+            modelBuilder.Entity("HelpDask.Models.PerifericoConta", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContaId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Descricao")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContaId");
+
+                    b.ToTable("PerifericosContas");
+                });
+
             modelBuilder.Entity("HelpDask.Models.Setor", b =>
                 {
                     b.Property<int>("Id")
@@ -661,6 +690,69 @@ namespace HelpDask.Migrations
                     b.Navigation("Autor");
 
                     b.Navigation("Chamado");
+                });
+
+            modelBuilder.Entity("HelpDask.Models.PerifericoConta", b =>
+                {
+                    b.HasOne("HelpDask.Models.Usuario", "Conta")
+                        .WithMany()
+                        .HasForeignKey("ContaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsOne("HelpDask.Models.DetalhesPeriferico", "Detalhes", b1 =>
+                        {
+                            b1.Property<int>("PerifericoContaId")
+                                .HasColumnType("integer");
+
+                            b1.Property<string>("Armazenamento")
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)");
+
+                            b1.Property<string>("EnderecoMac")
+                                .HasMaxLength(40)
+                                .HasColumnType("character varying(40)");
+
+                            b1.Property<string>("Identificacao")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)");
+
+                            b1.Property<string>("LoginComputador")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)");
+
+                            b1.Property<string>("Memoria")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)");
+
+                            b1.Property<string>("Modelo")
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)");
+
+                            b1.Property<string>("NomeComputador")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)");
+
+                            b1.Property<string>("Processador")
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)");
+
+                            b1.Property<string>("ProdutoId")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)");
+
+                            b1.HasKey("PerifericoContaId");
+
+                            b1.ToTable("PerifericosContas");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PerifericoContaId");
+                        });
+
+                    b.Navigation("Conta");
+
+                    b.Navigation("Detalhes")
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HelpDask.Models.Usuario", b =>

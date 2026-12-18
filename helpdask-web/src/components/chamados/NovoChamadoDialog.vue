@@ -12,15 +12,18 @@ const props = defineProps({
   aberto: { type: Boolean, default: false },
   enviando: { type: Boolean, default: false },
   erro: { type: String, default: '' },
+  categorias: { type: Array, default: () => [] },
+  carregandoCategorias: { type: Boolean, default: false },
 })
 
-const emitir = defineEmits(['fechar', 'enviar'])
+const emitir = defineEmits(['fechar', 'enviar', 'tentar-categorias'])
 
 const titulo = defineModel('titulo', { type: String, default: '' })
 const descricao = defineModel('descricao', { type: String, default: '' })
 const arquivos = defineModel('arquivos', { type: Array, default: () => [] })
 const erroArquivos = ref('')
 const seletorArquivos = ref(null)
+const categoriaId = defineModel('categoriaId', { type: [Number, String], default: '' })
 
 function abrirSeletorArquivos() {
   seletorArquivos.value?.click()
@@ -160,6 +163,35 @@ onMounted(sincronizarDialogo)
       </div>
 
       <div>
+        <label for="novo-chamado-categoria" class="hd:block hd:text-sm hd:font-semibold">
+          Categoria
+        </label>
+
+        <select
+          id="novo-chamado-categoria"
+          v-model="categoriaId"
+          required
+          :disabled="enviando || carregandoCategorias || !categorias.length"
+          class="hd:mt-2 hd:block hd:w-full hd:rounded-lg hd:border hd:border-solid hd:border-slate-300 hd:bg-white hd:px-3 hd:py-2.5 hd:text-base hd:disabled:bg-slate-100"
+        >
+          <option value="" disabled>
+            {{ carregandoCategorias ? 'Carregando categorias…' : 'Selecione a categoria' }}
+          </option>
+          <option v-for="categoria in categorias" :key="categoria.id" :value="categoria.id">
+            {{ categoria.nome }}
+          </option>
+        </select>
+
+        <p v-if="!carregandoCategorias && !categorias.length" role="status"
+          class="hd:mt-2 hd:mb-0 hd:text-sm hd:text-slate-600">
+          Nenhuma categoria disponível.
+          <button type="button" class="hd:text-marca" @click="emitir('tentar-categorias')">
+            Tentar novamente
+          </button>
+        </p>
+      </div>
+
+      <div>
         <label
           for="novo-chamado-descricao"
           class="hd:block hd:text-sm hd:font-semibold"
@@ -271,7 +303,7 @@ onMounted(sincronizarDialogo)
 
         <button
           type="submit"
-          :disabled="enviando"
+          :disabled="enviando || carregandoCategorias || !categorias.length"
           class="hd:flex hd:items-center hd:gap-2 hd:rounded-lg hd:border-0 hd:bg-marca hd:px-4 hd:py-2.5 hd:text-sm hd:font-semibold hd:text-white hd:hover:bg-blue-700 hd:disabled:cursor-wait hd:disabled:opacity-60"
         >
           <LoaderCircle
@@ -307,7 +339,7 @@ onMounted(sincronizarDialogo)
 .cabecalho-dialogo { border-bottom-color: #dbeafe; }
 .cabecalho-dialogo h2 { color: #1e3a8a; }
 .formulario-chamado label { color: #1e40af; }
-.formulario-chamado :is(input[type='text'], textarea):focus-visible {
+.formulario-chamado select :is(input[type='text'], textarea):focus-visible {
   outline: 2px solid #2563eb;
   outline-offset: 2px;
 }

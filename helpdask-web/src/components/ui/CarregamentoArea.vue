@@ -7,6 +7,8 @@ const props = defineProps({
   mensagem: { type: String, default: 'Carregando...' },
 })
 
+defineEmits(['fechado'])
+
 const dialogo = ref(null)
 const mascara = ref(null)
 
@@ -61,6 +63,7 @@ onBeforeUnmount(() => {
       :aria-label="mensagem"
       closedby="none"
       @cancel.prevent
+      @close="$emit('fechado')"
       @keydown.esc.stop.prevent
     >
       <div ref="mascara" class="mascara-loading">

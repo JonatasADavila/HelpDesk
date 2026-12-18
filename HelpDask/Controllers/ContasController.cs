@@ -248,29 +248,47 @@ namespace HelpDask.Controllers
         [HttpGet]
         public async Task<IActionResult> Listar()
         {
-            var contas = await _context.Users
-                .AsNoTracking()
-                .OrderBy(usuario => usuario.NomeCompleto)
-                .ThenBy(usuario => usuario.Id)
-                .Select(usuario => new
-                {
-                    usuario.Id,
-                    usuario.NomeCompleto,
-                    usuario.Email,
-                    usuario.SetorId,
-                    usuario.Ativa,
-                    Setor = usuario.Setor != null ? usuario.Setor.Nome : null,
-                    Perfis = (
-                        from vinculo in _context.UserRoles
-                        join perfil in _context.Roles on vinculo.RoleId equals perfil.Id
-                        where vinculo.UserId == usuario.Id
-                        orderby perfil.Name
-                        select perfil.Name
-                    ).ToList()
-                })
+            var contas = await ConsultarContas(_context.Users
+                    .OrderBy(usuario => usuario.NomeCompleto)
+                    .ThenBy(usuario => usuario.Id))
                 .ToListAsync(HttpContext.RequestAborted);
 
             return Ok(contas);
         }
+
+        [HttpGet("{id}")]
+        public async Task<IActionResult> Obter(string id)
+        {
+            var conta = await ConsultarContas(_context.Users
+                    .Where(usuario => usuario.Id == id))
+                .SingleOrDefaultAsync(HttpContext.RequestAborted);
+
+            return conta is null ? NotFound() : Ok(conta);
+        }
+
+        private IQueryable<ContaResumo> ConsultarContas(IQueryable<Usuario> usuarios)
+        {
+            return usuarios.AsNoTracking().Select(usuario => new ContaResumo(
+                usuario.Id,
+                usuario.NomeCompleto,
+                usuario.Email!,
+                usuario.SetorId,
+                usuario.Ativa,
+                usuario.Setor != null ? usuario.Setor.Nome : null,
+                (from vinculo in _context.UserRoles
+                 join perfil in _context.Roles on vinculo.RoleId equals perfil.Id
+                 where vinculo.UserId == usuario.Id
+                 orderby perfil.Name
+                 select perfil.Name!).ToList()));
+        }
+
+        private sealed record ContaResumo(
+            string Id,
+            string NomeCompleto,
+            string Email,
+            int? SetorId,
+            bool Ativa,
+            string? Setor,
+            List<string> Perfis);
     }
 }

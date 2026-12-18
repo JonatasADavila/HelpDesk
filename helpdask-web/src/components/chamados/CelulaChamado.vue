@@ -45,7 +45,10 @@ const descricaoNaoLidas = computed(() =>
 const destino = computed(() => ({
   name: 'chamado-detalhes',
   params: { id: chamado.value?.id },
-  query: { visao: visao.value },
+  query: {
+    visao: visao.value,
+    origemConta: props.params.context?.origemConta,
+  },
 }))
 
 const situacoes = {

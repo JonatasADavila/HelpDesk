@@ -95,7 +95,8 @@ namespace HelpDask.Controllers
             [FromQuery] int tamanhoPagina = 20,
             [FromQuery] string? busca = null,
             [FromQuery] SituacaoChamado? situacao = null,
-            [FromQuery] int? categoriaId = null)
+            [FromQuery] int? categoriaId = null,
+            [FromQuery] string? solicitanteId = null)
         {
             if (meus && User.IsInRole(PerfisAcesso.Principal))
             {
@@ -111,6 +112,9 @@ namespace HelpDask.Controllers
             }
 
             var administrador = ExibirProtocoloGeral();
+            if (solicitanteId is not null && (!administrador || meus))
+                return Forbid();
+
             var exibirProtocoloGeral = !meus && administrador;
 
             if (pagina is < 1 || tamanhoPagina is not (10 or 20 or 50))
@@ -127,6 +131,9 @@ namespace HelpDask.Controllers
                 return BadRequest(new { mensagem = "A busca deve ter até 100 caracteres." });
 
             var filtrados = ChamadosVisiveis(meus);
+
+            if (solicitanteId is not null)
+                filtrados = filtrados.Where(chamado => chamado.SolicitanteId == solicitanteId);
 
             if (termo.Length > 0)
             {
@@ -614,7 +621,8 @@ namespace HelpDask.Controllers
                 {
                     chamado.ResponsavelId,
                     chamado.Situacao,
-                    chamado.DataResolucao
+                    chamado.DataResolucao,
+                    chamado.Prioridade
                 })
                 .FirstOrDefaultAsync(HttpContext.RequestAborted);
 
@@ -664,6 +672,16 @@ namespace HelpDask.Controllers
                 });
             }
 
+            var exigePrioridade = dados.NovaSituacao is SituacaoChamado.Resolvido or SituacaoChamado.Fechado;
+
+            if (exigePrioridade && atual.Prioridade is null)
+            {
+                return Conflict(new
+                {
+                    mensagem = "Classifique a prioridade antes de resolver ou fechar o chamado."
+                });
+            }
+
             var autorNome = await ObterNomeAutorHistoricoAsync(usuarioId);
 
             if(autorNome is null)
@@ -686,7 +704,8 @@ namespace HelpDask.Controllers
                     chamado.Id == id
                     && chamado.ResponsavelId == usuarioId
                     && chamado.Situacao == dados.SituacaoAtual
-                    && chamado.Situacao != SituacaoChamado.Fechado)
+                    && chamado.Situacao != SituacaoChamado.Fechado
+                    && (!exigePrioridade || chamado.Prioridade != null))
                 .ExecuteUpdateAsync(
                     atualizacoes => atualizacoes
                         .SetProperty(
@@ -816,8 +835,12 @@ namespace HelpDask.Controllers
                     solicitanteId,
                     dados.Titulo,
                     dados.Descricao,
+                    dados.CategoriaId,
                     HttpContext.RequestAborted,
                     anexos);
+
+                if (chamado is null)
+                    return BadRequest(new { mensagem = "A categoria selecionada não existe." });
 
                 var exibirProtocoloGeral = ExibirProtocoloGeral();
 
@@ -832,6 +855,7 @@ namespace HelpDask.Controllers
 
                     chamado.Titulo,
                     chamado.Descricao,
+                    chamado.CategoriaId,
                     chamado.Situacao,
                     chamado.DataAbertura
                 });

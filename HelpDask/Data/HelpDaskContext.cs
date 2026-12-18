@@ -15,6 +15,7 @@ namespace HelpDask.Data
         public DbSet<Chamado> Chamados { get; set; }
         public DbSet<ContadorChamados> ContadoresChamados { get; set; }
         public DbSet<Setor> Setores { get; set; }
+        public DbSet<PerifericoConta> PerifericosContas { get; set; }
         public DbSet<CategoriaChamado> CategoriasChamados { get; set; }
         public DbSet<HistoricoChamado> HistoricosChamados { get; set; }
         public DbSet<MensagemChamado> MensagensChamados { get; set; }
@@ -25,6 +26,17 @@ namespace HelpDask.Data
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+
+            builder.Entity<PerifericoConta>(periferico =>
+            {
+                periferico.HasOne(item => item.Conta)
+                    .WithMany()
+                    .HasForeignKey(item => item.ContaId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                periferico.OwnsOne(item => item.Detalhes);
+                periferico.Navigation(item => item.Detalhes).IsRequired();
+            });
 
             builder.Entity<CategoriaChamado>(categoria =>
             {

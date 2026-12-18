@@ -31,6 +31,10 @@ const opcoes = computed(() =>
   situacaoAtual.value === 4 ? [1, 2, 3, 4, 5] : [1, 2, 3, 4],
 )
 
+function situacaoBloqueada(situacao) {
+  return props.chamado.prioridade == null && (situacao === 4 || situacao === 5)
+}
+
 const corSelecionada = computed(() =>
   props.coresSituacao[novaSituacao.value] ??
   'hd:bg-slate-100 hd:text-slate-700',
@@ -55,7 +59,8 @@ async function salvar() {
     !podeAlterar.value ||
     alterando.value ||
     novaSituacao.value === situacaoAtual.value ||
-    !opcoes.value.includes(novaSituacao.value)
+    !opcoes.value.includes(novaSituacao.value) ||
+    situacaoBloqueada(novaSituacao.value)
   ) return
 
   const id = props.chamado.id
@@ -165,6 +170,7 @@ async function salvar() {
           v-for="situacao in opcoes"
           :key="situacao"
           :value="situacao"
+          :disabled="situacaoBloqueada(situacao)"
         >
           {{ nomeSituacao(situacao) }}{{ situacao === 5 ? ' (definitivo)' : '' }}
         </option>
@@ -178,8 +184,12 @@ async function salvar() {
       />
     </div>
 
+    <p v-if="situacaoBloqueada(4)" class="hd:m-0 hd:w-full hd:text-xs hd:font-medium hd:text-amber-800">
+      Classifique a prioridade antes de resolver o chamado.
+    </p>
+
     <button
-      v-if="novaSituacao !== situacaoAtual"
+      v-if="novaSituacao !== situacaoAtual" 
       type="button"
       :disabled="alterando"
       class="hd:inline-flex hd:ml-auto hd:h-9 hd:cursor-pointer hd:items-center hd:gap-2 hd:rounded-lg hd:border-0 hd:bg-marca hd:px-4 hd:text-sm hd:font-semibold hd:text-white hd:hover:bg-blue-700 hd:disabled:cursor-wait hd:disabled:opacity-60"

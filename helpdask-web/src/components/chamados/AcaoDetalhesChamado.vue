@@ -16,8 +16,10 @@ const chamado = computed(() => props.params.data);
 const destino = computed(() => ({
   name: 'chamado-detalhes',
   params: { id: chamado.value?.id },
-  query: { visao: resolverVisaoChamados(rota.query.visao),
-  }
+  query: {
+    visao: resolverVisaoChamados(rota.query.visao),
+    origemConta: props.params.context?.origemConta,
+  },
 }));
 </script>
 

@@ -31,6 +31,13 @@
     </div>
 
     <div class="mb-3">
+        <label asp-for="CategoriaId" class="form-label">Categoria</label>
+        <select asp-for="CategoriaId" asp-items="Model.Categorias" class="form-select" required>
+            <option value="">Selecione a categoria</option>
+        </select>
+    </div>
+
+    <div class="mb-3">
         <label asp-for="Descricao" class="form-label">
             Descrição
         </label>

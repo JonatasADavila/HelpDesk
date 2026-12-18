@@ -135,6 +135,14 @@ onBeforeUnmount(() => {
       </span>
 
       <RouterLink
+        v-else-if="rota.name === 'conta-detalhes'"
+        :to="{ name: 'contas' }"
+        class="hd:truncate hd:font-semibold hd:text-titulo hd:no-underline"
+      >
+        Contas
+      </RouterLink>
+
+      <RouterLink
         v-else
         :to="destinoChamados"
         class="hd:truncate hd:font-semibold hd:text-titulo hd:no-underline"
@@ -142,7 +150,7 @@ onBeforeUnmount(() => {
         Chamados
       </RouterLink>
 
-      <template v-if="estaNosDetalhes">
+      <template v-if="estaNosDetalhes || rota.name === 'conta-detalhes'">
         <ChevronRight
           :size="16"
           class="hd:shrink-0 hd:text-slate-400"
