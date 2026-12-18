@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  ChevronRight, Headphones, Laptop, Monitor, Mouse, Network, Package, Pencil, Plus, Trash2, Usb,
+  ChevronRight, Headphones, Laptop, Monitor, Mouse, Network, Package, Pencil, Plus, Trash2, Usb
 } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { requisitarApi, SessaoExpiradaError } from '../../services/api'
@@ -57,6 +57,18 @@ function ehComputador(tipo) {
   return tipo === 'Notebook' || tipo === 'PC'
 }
 
+function secoesEquipamento(tipo) {
+  if (!ehComputador(tipo)) {
+    return [{ nome: 'Identificação', campos: camposIdentificacao }]
+  }
+
+  return [
+    { nome: 'Identificação', campos: [...camposIdentificacao, ...camposAcesso] },
+    { nome: 'Hardware', campos: camposHardware },
+    { nome: 'Rede e sistema', campos: camposSistema },
+  ]
+}
+
 const grupos = computed(() => {
   const itens = lista.value?.equipamentos ?? []
   return [
@@ -74,15 +86,7 @@ const fichaTecnica = computed(() => {
   const item = equipamentoAtual.value
   if (!item) return []
 
-  const secoes = ehComputador(item.tipo)
-    ? [
-        { nome: 'Identificação', campos: [...camposIdentificacao, ...camposAcesso] },
-        { nome: 'Hardware', campos: camposHardware },
-        { nome: 'Rede e sistema', campos: camposSistema },
-      ]
-    : [{ nome: 'Identificação', campos: camposIdentificacao }]
-
-  return secoes.map(secao => ({
+  return secoesEquipamento(item.tipo).map(secao => ({
     nome: secao.nome,
     campos: secao.campos.filter(campo => item.detalhes?.[campo.chave]),
   })).filter(secao => secao.campos.length)
@@ -324,8 +328,13 @@ onBeforeUnmount(() => controle.abort())
     </div>
 
     <Teleport to="body">
-      <dialog v-if="formulario" ref="dialogo" aria-labelledby="titulo-form-equipamento"
-        class="dialogo-equipamento" @cancel.prevent="fecharDialogo">
+      <dialog
+        v-if="formulario"
+        ref="dialogo"
+        aria-labelledby="titulo-form-equipamento"
+        class="dialogo-equipamento"
+        @cancel.prevent="fecharDialogo"
+      >
         <header class="inventario-cabecalho">
           <h2 id="titulo-form-equipamento">
             {{ formulario.id ? 'Editar equipamento' : 'Adicionar equipamento' }}
@@ -335,6 +344,7 @@ onBeforeUnmount(() => controle.abort())
         <form class="inventario-formulario" @submit.prevent="salvar">
           <div class="inventario-form-corpo">
             <p v-if="erro" role="alert" class="inventario-aviso">{{ erro }}</p>
+
             <label class="inventario-tipo">
               Tipo
               <select v-model="formulario.tipo" :disabled="salvando" required autofocus>
@@ -348,8 +358,11 @@ onBeforeUnmount(() => controle.abort())
               <div class="inventario-form-grade">
                 <label v-for="campo in camposIdentificacao" :key="campo.chave">
                   {{ campo.nome }}
-                  <input v-model.trim="formulario.detalhes[campo.chave]"
-                    :disabled="salvando" :maxlength="campo.maximo" />
+                  <input
+                    v-model.trim="formulario.detalhes[campo.chave]"
+                    :disabled="salvando"
+                    :maxlength="campo.maximo"
+                  />
                 </label>
               </div>
             </fieldset>
@@ -359,17 +372,25 @@ onBeforeUnmount(() => controle.abort())
               <div class="inventario-form-grade">
                 <label v-for="campo in camposComputador" :key="campo.chave">
                   {{ campo.nome }}
-                  <input v-model.trim="formulario.detalhes[campo.chave]" :disabled="salvando"
-                    :maxlength="campo.maximo" :placeholder="campo.exemplo" />
+                  <input
+                    v-model.trim="formulario.detalhes[campo.chave]"
+                    :disabled="salvando"
+                    :maxlength="campo.maximo"
+                    :placeholder="campo.exemplo"
+                  />
                 </label>
               </div>
             </fieldset>
 
             <label>
               Observações
-              <textarea v-model.trim="formulario.descricao" :disabled="salvando" rows="2"
+              <textarea
+                v-model.trim="formulario.descricao"
+                :disabled="salvando"
                 :required="formulario.tipo === 'Outro' && !formulario.detalhes.modelo"
-                maxlength="160"></textarea>
+                rows="2"
+                maxlength="160"
+              ></textarea>
             </label>
           </div>
 
@@ -822,5 +843,47 @@ onBeforeUnmount(() => controle.abort())
   .inventario-form-grade {
     grid-template-columns: 1fr;
   }
+}
+
+.dialogo-equipamento {
+  border-color: #bfdbfe;
+  background: linear-gradient(180deg, #eff6ff 0, #fff 110px);
+  box-shadow: 0 2px 8px rgb(30 58 138 / 10%);
+}
+
+.dialogo-equipamento .inventario-cabecalho {
+  border-bottom-color: #dbeafe;
+}
+
+.dialogo-equipamento .inventario-cabecalho h2,
+.dialogo-equipamento .inventario-form-corpo legend {
+  color: #1e3a8a;
+}
+
+.dialogo-equipamento .inventario-form-corpo label {
+  color: #1e40af;
+}
+
+.dialogo-equipamento .inventario-form-corpo fieldset {
+  border-top-color: #93c5fd;
+}
+
+.dialogo-equipamento .inventario-form-corpo :is(input, select, textarea) {
+  border-color: #bfdbfe;
+}
+
+.dialogo-equipamento .inventario-tipo select {
+  background: #eff6ff;
+  color: #1e3a8a;
+}
+
+.dialogo-equipamento .inventario-form-corpo :is(input, select, textarea):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.dialogo-equipamento .inventario-form-rodape {
+  border-top-color: #dbeafe;
+  background: #f8fbff;
 }
 </style>
